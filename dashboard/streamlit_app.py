@@ -95,7 +95,15 @@ color_map = {
     "Overpriced Listing": "#ef4444",
 }
 
-zoom_level = 10 if selected_market != "All Markets" else 1.2
+if selected_market != "All Markets":
+    center_lat = float(filtered["lat"].median())
+    center_lon = float(filtered["lon"].median())
+    zoom_level = 10.5
+else:
+    center_lat = 20.0
+    center_lon = 0.0
+    zoom_level = 1.1
+
 fig_map = px.scatter_map(
     filtered,
     lat="lat",
@@ -112,10 +120,12 @@ fig_map = px.scatter_map(
         "lat": False,
         "lon": False,
     },
+    center={"lat": center_lat, "lon": center_lon},
     zoom=zoom_level,
-    height=420,
+    height=440,
     map_style="open-street-map",
 )
+fig_map.update_traces(marker=dict(size=10, opacity=0.88))
 fig_map.update_layout(
     margin={"r": 0, "t": 0, "l": 0, "b": 0},
     legend_title_text="AI Deal Verdict",
