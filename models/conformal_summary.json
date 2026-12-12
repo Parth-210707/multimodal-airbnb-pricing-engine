@@ -1,0 +1,81 @@
+{
+  "n_calibration": 901,
+  "n_test": 891,
+  "coverage": {
+    "80%": {
+      "target_coverage": 0.8,
+      "empirical_coverage": 0.8159,
+      "conformal_q_log": 0.5698,
+      "median_interval_width_local": 154.72
+    },
+    "90%": {
+      "target_coverage": 0.9,
+      "empirical_coverage": 0.8934,
+      "conformal_q_log": 0.7318,
+      "median_interval_width_local": 205.6
+    }
+  },
+  "deal_counts": {
+    "Fairly Priced": 727,
+    "Underpriced Hidden Gem": 82,
+    "Overpriced Listing": 82
+  },
+  "sample_hidden_gems": [
+    {
+      "listing_id": "4031809",
+      "market": "New York",
+      "name": "Prewar classic NYC apartment.",
+      "price": 16.0,
+      "pred_price": 104.21189779143894,
+      "lower_80": 58.51,
+      "pct_diff_from_fair": -84.64666670592538
+    },
+    {
+      "listing_id": "13906039",
+      "market": "Rio De Janeiro",
+      "name": "Quarto 9 Camas ( Suite) LE HOUSE HOSTEL 2",
+      "price": 48.0,
+      "pred_price": 245.65604401198908,
+      "lower_80": 138.52,
+      "pct_diff_from_fair": -80.46048482419697
+    },
+    {
+      "listing_id": "19494546",
+      "market": "Istanbul",
+      "name": "4floor house in Taksim,Taksimde 4katli m\u00fcstakil ev",
+      "price": 58.0,
+      "pred_price": 213.77130444472792,
+      "lower_80": 120.48,
+      "pct_diff_from_fair": -72.86820130014395
+    }
+  ],
+  "sample_overpriced": [
+    {
+      "listing_id": "743417",
+      "market": "Montreal",
+      "name": "chambre a lou\u00e9 a montr\u00e9al",
+      "price": 380.0,
+      "pred_price": 43.23155214053289,
+      "upper_80": 77.2,
+      "pct_diff_from_fair": 778.9876402418615
+    },
+    {
+      "listing_id": "24857815",
+      "market": "Montreal",
+      "name": "Large 2 Bedroom In Tour Des Canadiens",
+      "price": 950.0,
+      "pred_price": 141.1660377903801,
+      "upper_80": 250.34,
+      "pct_diff_from_fair": 572.9663982003033
+    },
+    {
+      "listing_id": "27355273",
+      "market": "Istanbul",
+      "name": "Dizi/Film icin kiralanir. Let's share my home ! :)",
+      "price": 649.0,
+      "pred_price": 99.5068908533231,
+      "upper_80": 176.69,
+      "pct_diff_from_fair": 552.216137429769
+    }
+  ]
+}
