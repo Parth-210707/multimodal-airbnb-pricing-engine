@@ -1,6 +1,7 @@
 ﻿# Multimodal Airbnb Dynamic Pricing & Hidden-Deal Detector
 
 <p>
+  <a href="https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/"><img src="https://img.shields.io/badge/Live%20Demo-Streamlit-ff4b4b?logo=streamlit&logoColor=white" alt="Live Demo" /></a>
   <a href="https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions/workflows/ci.yml">
     <img src="https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
   </a>
@@ -53,3 +54,4 @@ Using the untouched 901-row calibration split, finite-sample Split Conformal Pre
 - **Dataset:** MongoDB/airbnb_embeddings on Hugging Face (5,555 raw listings -> 4,441 clean multimodal listings with 512-dim CLIP image embeddings and 1536-dim text embeddings).
 - **Local Currency Note:** Prices in the source dataset are reported in each market's local listed currency (e.g., HKD for Hong Kong, EUR for Barcelona/Porto, USD for New York). Modeling in log1p(price) with market features handles scale differences cleanly, and the UI explicitly labels prices as local listed currency.
 - **Offline Snapshot:** Listings represent a static historical snapshot rather than live seasonal demand.
+
