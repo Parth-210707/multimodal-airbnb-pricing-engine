@@ -12,8 +12,12 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import yaml
 
-from src.models.baselines import load_config
+
+def load_config(config_path: str = "configs/config.yaml") -> dict[str, Any]:
+    with open(config_path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
 
 
 def compute_conformal_quantile(residuals: np.ndarray, alpha: float) -> float:
@@ -42,7 +46,6 @@ def make_charts(
     assets_dir.mkdir(parents=True, exist_ok=True)
     plt.style.use("seaborn-v0_8-whitegrid")
 
-    # 1. Model Ablation Comparison Chart (Test Log-RMSE)
     label_map = {
         "ridge_tabular": "Ridge (Tabular Only)",
         "pytorch_multimodal_attn": "PyTorch 3-Branch Attention",
@@ -79,7 +82,6 @@ def make_charts(
     plt.savefig(assets_dir / "model_ablation.png", dpi=160)
     plt.close()
 
-    # 2. Conformal Fair-Price Intervals vs Actual Listed Price (Sorted Sample)
     sample = test_df.sort_values("pred_price").iloc[::10].reset_index(drop=True)
     x = np.arange(len(sample))
 
@@ -113,7 +115,6 @@ def make_charts(
     plt.savefig(assets_dir / "conformal_coverage.png", dpi=160)
     plt.close()
 
-    # 3. Deal Distribution Across Top 8 Markets
     top_markets = test_df["market"].value_counts().head(8).index.tolist()
     sub = test_df[test_df["market"].isin(top_markets)]
     ct = pd.crosstab(sub["market"], sub["deal_label"])
@@ -155,13 +156,11 @@ def run_conformal_and_deals(config_path: str = "configs/config.yaml") -> dict[st
     with open(models_dir / "all_model_metrics.json", "r", encoding="utf-8") as f:
         all_metrics = json.load(f)
 
-    # Compute non-conformity scores strictly on untouched calibration split
     cal_residuals = np.abs(
         cal_preds["y_true_log"].to_numpy() - cal_preds["pred_hybrid_ensemble"].to_numpy()
     )
 
     test_meta = df.loc[df["split"] == "test"].reset_index(drop=True)
-    # Align strictly on listing_id
     enriched = test_meta.merge(test_preds, on="listing_id", how="inner")
     assert len(enriched) == len(test_meta), "Row alignment mismatch on test split!"
 
@@ -194,13 +193,11 @@ def run_conformal_and_deals(config_path: str = "configs/config.yaml") -> dict[st
             "median_interval_width_local": round(median_width, 2),
         }
 
-    # Tag every test listing using 80% Conformal Fair-Price Band
     enriched["deal_label"] = [
         tag_deal(p, lo, hi)
         for p, lo, hi in zip(enriched["price"], enriched["lower_80"], enriched["upper_80"])
     ]
 
-    # Save enriched test table for Streamlit & FastAPI
     keep_cols = [
         "listing_id",
         "name",
@@ -269,12 +266,6 @@ def run_conformal_and_deals(config_path: str = "configs/config.yaml") -> dict[st
         json.dump(summary, f, indent=2)
 
     make_charts(all_metrics, enriched, summary, assets_dir)
-
-    print("\n=== SPLIT CONFORMAL COVERAGE REPORT (UNSEEN TEST SPLIT) ===")
-    print(json.dumps(coverage_report, indent=2))
-    print("\n=== DEAL DISTRIBUTION (80% BAND) ===")
-    print(json.dumps(deal_counts, indent=2))
-    print("\nCharts saved to assets/: model_ablation.png, conformal_coverage.png, deal_distribution.png")
     return summary
 
 
