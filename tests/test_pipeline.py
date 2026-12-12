@@ -1,110 +1,115 @@
-"""Automated CI test suite: conformal math, Mondrian fallback, artifacts, live /predict API, and synthetic training smoke test."""
-
+﻿import json
 from pathlib import Path
 
-import lightgbm as lgb
 import numpy as np
-import pandas as pd
 from fastapi.testclient import TestClient
 
 from api.app import app
-from src.uncertainty.conformal import (
-    compute_conformal_quantile,
-    compute_mondrian_quantiles,
-    tag_price_band,
-)
+from src.models.train_live_serving import finite_sample_quantile
+
+client = TestClient(app)
 
 
-def test_conformal_quantile_finite_sample_guarantee():
-    rng = np.random.default_rng(42)
-    cal_res = np.abs(rng.normal(0.0, 0.4, size=1000))
-    test_res = np.abs(rng.normal(0.0, 0.4, size=2000))
-    q80 = compute_conformal_quantile(cal_res, alpha=0.20)
-    emp = float(np.mean(test_res <= q80))
-    assert 0.76 <= emp <= 0.84
+def test_required_v2_artifacts_exist():
+    required = [
+        Path("models/live_lgbm_model.txt"),
+        Path("models/live_model_schema.json"),
+        Path("models/conformal_summary.json"),
+        Path("models/all_model_metrics.json"),
+        Path("models/test_predictions.parquet"),
+        Path("assets/model_ablation.png"),
+        Path("assets/conformal_coverage.png"),
+        Path("assets/conditional_coverage.png"),
+    ]
+    for path in required:
+        assert path.exists(), f"Missing required artifact: {path}"
 
 
-def test_mondrian_conformal_small_market_fallback():
-    rng = np.random.default_rng(7)
-    res = np.concatenate([np.abs(rng.normal(0, 0.2, 50)), np.abs(rng.normal(0, 0.8, 10))])
-    mkts = np.array(["BigCity"] * 50 + ["TinyCity"] * 10)
-    g_q, m_q = compute_mondrian_quantiles(res, mkts, alpha=0.20, min_market_size=25)
-    assert m_q["TinyCity"] == g_q
-    assert m_q["BigCity"] < g_q
+def test_live_schema_is_self_calibrated():
+    with open("models/live_model_schema.json", "r", encoding="utf-8") as f:
+        schema = json.load(f)
+    assert schema["conformal_calibration_source"] == "live_lgbm_serving_cal_residuals"
+    assert len(schema["allowed_markets"]) == 12
+    assert "cleaning_fee_usd" in schema["numeric_features"]
 
 
-def test_price_band_tagger():
-    assert "Below" in tag_price_band(50.0, 80.0, 140.0)
-    assert tag_price_band(110.0, 80.0, 140.0) == "Within Fair Band"
-    assert "Above" in tag_price_band(200.0, 80.0, 140.0)
+def test_finite_sample_conformal_quantile_math():
+    residuals = np.arange(1, 101, dtype=float)
+    q80 = finite_sample_quantile(residuals, alpha=0.20)
+    q90 = finite_sample_quantile(residuals, alpha=0.10)
+    assert 80.0 <= q80 <= 82.0
+    assert 90.0 <= q90 <= 92.0
+    assert q90 >= q80
 
 
-def test_committed_artifacts_alignment_and_bounds():
-    listings = pd.read_parquet(Path("models/test_listings_enriched.parquet"))
-    shap_df = pd.read_parquet(Path("models/test_shap_grouped.parquet"))
-    assert len(listings) == len(shap_df)
-    assert (listings["listing_id"].astype(str).values == shap_df["listing_id"].astype(str).values).all()
-    assert (listings["lower_80_usd"] <= listings["upper_80_usd"]).all()
-    assert (listings["lower_90_usd"] <= listings["lower_80_usd"] + 1e-6).all()
-    assert (listings["upper_90_usd"] >= listings["upper_80_usd"] - 1e-6).all()
-
-
-def test_fastapi_health_and_metrics():
-    client = TestClient(app)
-    r_h = client.get("/health")
-    assert r_h.status_code == 200
-    assert r_h.json()["live_model_ready"] is True
-
-    r_m = client.get("/metrics")
-    assert r_m.status_code == 200
-    assert "bootstrap_significance" in r_m.json()["benchmark_metrics"]
-
-
-def test_fastapi_live_predict_raw_listing():
-    client = TestClient(app)
-    r = client.post(
-        "/predict",
-        json={
-            "market": "New York",
-            "room_type": "Entire home/apt",
-            "property_type": "Apartment",
-            "accommodates": 4,
-            "bedrooms": 2,
-            "beds": 2,
-            "bathrooms": 1.0,
-            "minimum_nights": 2,
-            "review_score": 96.0,
-            "amenity_count": 20,
-            "has_wifi": 1,
-            "has_ac": 1,
-            "has_kitchen": 1,
-            "has_pool": 0,
-            "has_parking": 0,
-            "dist_to_center_km": 2.5,
-            "listed_price_usd": 45.0,
-        },
-    )
+def test_health_endpoint():
+    r = client.get("/health")
     assert r.status_code == 200
     body = r.json()
-    assert body["predicted_fair_price_usd"] > 0
-    assert body["mondrian_80_band_usd"][0] < body["mondrian_80_band_usd"][1]
-    assert "band_status" in body
+    assert body["status"] == "ok"
+    assert body["calibration_source"] == "live_lgbm_serving_cal_residuals"
 
 
-def test_fastapi_listings_endpoint():
-    client = TestClient(app)
-    r = client.get("/listings", params={"market": "New York", "limit": 5})
+def test_predict_valid_payload():
+    payload = {
+        "market": "New York",
+        "room_type": "Entire home/apt",
+        "property_type": "Apartment",
+        "accommodates": 4,
+        "bedrooms": 2,
+        "beds": 2,
+        "bathrooms": 1.5,
+        "review_score": 95,
+        "cleaning_fee_usd": 75,
+    }
+    r = client.post("/predict", json=payload)
     assert r.status_code == 200
-    assert r.json()["count"] > 0
+    data = r.json()
+    lo80, hi80 = data["interval_80_usd"]
+    lo90, hi90 = data["interval_90_usd"]
+    assert lo90 <= lo80 < data["predicted_price_usd"] < hi80 <= hi90
 
 
-def test_synthetic_lgbm_training_smoke():
-    """Verify training + booster save/reload works cleanly in CI."""
-    rng = np.random.default_rng(42)
-    X = rng.normal(size=(120, 8))
-    y = 4.0 + 0.5 * X[:, 0] - 0.3 * X[:, 1] + rng.normal(0, 0.1, size=120)
-    m = lgb.LGBMRegressor(n_estimators=20, random_state=42, verbose=-1)
-    m.fit(X[:90], y[:90])
-    preds = m.predict(X[90:])
-    assert np.isfinite(preds).all()
-    assert float(np.sqrt(np.mean((y[90:] - preds) ** 2))) < 0.5
+def test_predict_forbids_unknown_extra_fields():
+    payload = {
+        "market": "New York",
+        "cleaning_fee_usd": 75,
+        "num_amenities": 20,
+    }
+    r = client.post("/predict", json=payload)
+    assert r.status_code == 422
+
+
+def test_predict_rejects_unknown_market():
+    payload = {
+        "market": "Atlantis",
+        "cleaning_fee_usd": 75,
+    }
+    r = client.post("/predict", json=payload)
+    assert r.status_code == 422
+
+
+def test_predict_cleaning_fee_sensitivity():
+    base = {
+        "market": "New York",
+        "room_type": "Entire home/apt",
+        "property_type": "Apartment",
+        "accommodates": 4,
+        "bedrooms": 2,
+        "beds": 2,
+        "bathrooms": 1.5,
+        "review_score": 95,
+    }
+    r1 = client.post("/predict", json={**base, "cleaning_fee_usd": 75})
+    r2 = client.post("/predict", json={**base, "cleaning_fee_usd": 500})
+    assert r1.status_code == 200 and r2.status_code == 200
+    assert r1.json()["predicted_price_usd"] != r2.json()["predicted_price_usd"]
+
+
+def test_evaluate_deal_endpoint():
+    r = client.post(
+        "/evaluate-deal",
+        json={"market": "New York", "listed_price_usd": 120.0, "predicted_fair_price_usd": 125.0},
+    )
+    assert r.status_code == 200
+    assert r.json()["price_band"] == "Within Fair Band"

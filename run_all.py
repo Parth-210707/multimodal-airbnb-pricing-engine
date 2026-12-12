@@ -1,18 +1,16 @@
-"""Run the full end-to-end V2 pipeline in one reproducible command."""
+﻿import subprocess
+import sys
 
-from src.data.prepare_data import prepare_airbnb_dataset
-from src.models.baselines import train_baselines
-from src.models.multimodal_net import train_multimodal_network
-from src.uncertainty.conformal import run_conformal_and_deals
-
-
-def main() -> None:
-    prepare_airbnb_dataset()
-    train_baselines()
-    train_multimodal_network()
-    run_conformal_and_deals()
-    print("\nFull V2 pipeline completed cleanly.")
-
+STEPS = [
+    [sys.executable, "-m", "src.data.prepare_data"],
+    [sys.executable, "-m", "src.models.baselines"],
+    [sys.executable, "-m", "src.models.multimodal_net"],
+    [sys.executable, "-m", "src.uncertainty.conformal"],
+    [sys.executable, "-m", "src.models.train_live_serving"],
+]
 
 if __name__ == "__main__":
-    main()
+    for cmd in STEPS:
+        print(f"\n>>> Running: {' '.join(cmd)}")
+        subprocess.run(cmd, check=True)
+    print("\nAll V2 pipeline steps completed successfully.")

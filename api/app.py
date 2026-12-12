@@ -1,151 +1,156 @@
-"""
-FastAPI service for Multimodal Airbnb Pricing Benchmark & Conformal Outlier Engine.
-Includes a real live /predict endpoint powered by the pickle-free LightGBM text booster
-and Market-Conditional (Mondrian) Conformal intervals.
-"""
-
-from __future__ import annotations
-
-import json
-import math
+﻿import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Dict, List, Optional
 
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field
-
-from src.uncertainty.conformal import tag_price_band
-
-app = FastAPI(
-    title="Airbnb Pricing & Mondrian Conformal Outlier API",
-    version="2.0.0",
-    description="Live USD fair-price prediction + Market-Conditional (Mondrian) Conformal intervals + Benchmark Explorer",
-)
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MODELS_DIR = Path("models")
-_CACHE: dict[str, Any] = {}
+SCHEMA_PATH = MODELS_DIR / "live_model_schema.json"
+BOOSTER_PATH = MODELS_DIR / "live_lgbm_model.txt"
+TEST_PREDS_PATH = MODELS_DIR / "test_predictions.parquet"
+CONFORMAL_PATH = MODELS_DIR / "conformal_summary.json"
+
+with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
+    LIVE_SCHEMA: Dict[str, Any] = json.load(f)
+
+LIVE_BOOSTER = lgb.Booster(model_file=str(BOOSTER_PATH))
+ALLOWED_MARKETS: List[str] = LIVE_SCHEMA["allowed_markets"]
+ALLOWED_ROOM_TYPES: List[str] = LIVE_SCHEMA.get("allowed_room_types", [])
+ALLOWED_PROPERTY_TYPES: List[str] = LIVE_SCHEMA.get("allowed_property_types", [])
+
+app = FastAPI(
+    title="Airbnb Pricing Benchmark & Mondrian Conformal API",
+    version="2.1.0",
+    description="Live USD price prediction with self-calibrated Mondrian conformal intervals.",
+)
 
 
-def _load_artifacts() -> dict[str, Any]:
-    if not _CACHE:
-        listings_path = MODELS_DIR / "test_listings_enriched.parquet"
-        live_model_path = MODELS_DIR / "live_lgbm_model.txt"
-        schema_path = MODELS_DIR / "live_model_schema.json"
-        if not listings_path.exists() or not live_model_path.exists():
-            raise HTTPException(
-                status_code=503,
-                detail="Artifacts missing in models/. Run `python run_all.py` first.",
-            )
-        _CACHE["listings"] = pd.read_parquet(listings_path)
-        _CACHE["shap"] = pd.read_parquet(MODELS_DIR / "test_shap_grouped.parquet") if (MODELS_DIR / "test_shap_grouped.parquet").exists() else None
-        _CACHE["metrics"] = json.loads((MODELS_DIR / "all_model_metrics.json").read_text(encoding="utf-8"))
-        _CACHE["conformal"] = json.loads((MODELS_DIR / "conformal_summary.json").read_text(encoding="utf-8"))
-        _CACHE["booster"] = lgb.Booster(model_file=str(live_model_path))
-        _CACHE["schema"] = json.loads(schema_path.read_text(encoding="utf-8"))
-    return _CACHE
+class PredictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    market: str = Field(..., description="One of the 12 supported markets.")
+    room_type: str = Field("Entire home/apt", description="Listing room type.")
+    property_type: str = Field("Apartment", description="Listing property type.")
+    accommodates: float = Field(2, ge=1, le=20)
+    bedrooms: float = Field(1, ge=0, le=15)
+    beds: float = Field(1, ge=0, le=25)
+    bathrooms: float = Field(1.0, ge=0, le=15)
+    review_score: float = Field(95.0, ge=0, le=100)
+    cleaning_fee_usd: float = Field(50.0, ge=0, le=1000)
+
+    @field_validator("market")
+    @classmethod
+    def validate_market(cls, v: str) -> str:
+        if v not in ALLOWED_MARKETS:
+            raise ValueError(f"Unsupported market '{v}'. Allowed markets: {ALLOWED_MARKETS}")
+        return v
 
 
-class RawListingRequest(BaseModel):
-    market: str = Field("New York", description="City/market name (e.g. New York, Barcelona, Sydney)")
-    room_type: str = Field("Entire home/apt")
-    property_type: str = Field("Apartment")
-    accommodates: int = Field(2, ge=1, le=20)
-    bedrooms: int = Field(1, ge=0, le=15)
-    beds: int = Field(1, ge=0, le=20)
-    bathrooms: float = Field(1.0, ge=0.0, le=10.0)
-    minimum_nights: int = Field(2, ge=1, le=90)
-    review_score: float = Field(95.0, ge=0.0, le=100.0)
-    amenity_count: int = Field(15, ge=0, le=100)
-    has_wifi: int = Field(1, ge=0, le=1)
-    has_ac: int = Field(1, ge=0, le=1)
-    has_kitchen: int = Field(1, ge=0, le=1)
-    has_pool: int = Field(0, ge=0, le=1)
-    has_parking: int = Field(0, ge=0, le=1)
-    dist_to_center_km: float = Field(3.0, ge=0.0, le=100.0)
-    listed_price_usd: float | None = Field(default=None, gt=0, description="Optional actual price in USD to classify against 80% Mondrian band")
+class EvaluateDealRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    market: str
+    listed_price_usd: float = Field(..., gt=0)
+    predicted_fair_price_usd: float = Field(..., gt=0)
+
+    @field_validator("market")
+    @classmethod
+    def validate_market(cls, v: str) -> str:
+        if v not in ALLOWED_MARKETS:
+            raise ValueError(f"Unsupported market '{v}'. Allowed markets: {ALLOWED_MARKETS}")
+        return v
+
+
+def predict_live_price(payload: Dict[str, Any]) -> Dict[str, Any]:
+    num_cols = LIVE_SCHEMA["numeric_features"]
+    cat_cols = LIVE_SCHEMA["categorical_features"]
+    medians = LIVE_SCHEMA["medians"]
+    categories = LIVE_SCHEMA["categories"]
+    feature_names = LIVE_SCHEMA["feature_names"]
+
+    row: Dict[str, float] = {}
+    for c in num_cols:
+        val = payload.get(c, medians[c])
+        row[c] = float(medians[c] if val is None else val)
+
+    for c in cat_cols:
+        val = str(payload.get(c, "Other"))
+        for cat in categories[c]:
+            row[f"{c}__{cat}"] = 1.0 if val == cat else 0.0
+
+    X = pd.DataFrame([[row[col] for col in feature_names]], columns=feature_names)
+    pred_log = float(LIVE_BOOSTER.predict(X)[0])
+    pred_usd = float(np.expm1(pred_log))
+
+    market = str(payload["market"])
+    q80 = float(LIVE_SCHEMA["mondrian_q_80"].get(market, LIVE_SCHEMA["global_q_80"]))
+    q90 = float(LIVE_SCHEMA["mondrian_q_90"].get(market, LIVE_SCHEMA["global_q_90"]))
+
+    return {
+        "market": market,
+        "predicted_price_usd": round(pred_usd, 2),
+        "interval_80_usd": [round(float(np.expm1(pred_log - q80)), 2), round(float(np.expm1(pred_log + q80)), 2)],
+        "interval_90_usd": [round(float(np.expm1(pred_log - q90)), 2), round(float(np.expm1(pred_log + q90)), 2)],
+        "mondrian_q_80_log": round(q80, 4),
+        "calibration_source": LIVE_SCHEMA["conformal_calibration_source"],
+        "model_type": LIVE_SCHEMA["model_type"],
+    }
 
 
 @app.get("/health")
-def health() -> dict[str, Any]:
-    ready = (MODELS_DIR / "live_lgbm_model.txt").exists() and (MODELS_DIR / "test_listings_enriched.parquet").exists()
-    return {"status": "ok", "live_model_ready": ready}
-
-
-@app.get("/metrics")
-def get_metrics() -> dict[str, Any]:
-    data = _load_artifacts()
+def health() -> Dict[str, Any]:
     return {
-        "benchmark_metrics": data["metrics"],
-        "conformal_summary": data["conformal"],
+        "status": "ok",
+        "model_type": LIVE_SCHEMA["model_type"],
+        "calibration_source": LIVE_SCHEMA["conformal_calibration_source"],
+        "supported_markets": len(ALLOWED_MARKETS),
     }
+
+
+@app.get("/markets")
+def markets() -> Dict[str, Any]:
+    return {"markets": ALLOWED_MARKETS}
 
 
 @app.post("/predict")
-def predict_raw_listing(req: RawListingRequest) -> dict[str, Any]:
-    """Live fair-price inference + Mondrian 80% & 90% Conformal Intervals for any new raw listing."""
-    data = _load_artifacts()
-    schema = data["schema"]
-    booster: lgb.Booster = data["booster"]
-    conformal = data["conformal"]
+def predict(req: PredictRequest) -> Dict[str, Any]:
+    return predict_live_price(req.model_dump())
 
-    row_vals: list[float] = []
-    req_dict = req.model_dump()
-    for col in schema["numeric_cols"]:
-        row_vals.append(float(req_dict[col]))
-    for col in schema["categorical_cols"]:
-        cats: list[str] = schema["category_maps"][col]
-        val = str(req_dict[col])
-        code = cats.index(val) if val in cats else -1
-        row_vals.append(float(code))
 
-    pred_log = float(booster.predict(np.array([row_vals], dtype=np.float64))[0])
-    pred_usd = max(1.0, math.expm1(pred_log))
+@app.post("/evaluate-deal")
+def evaluate_deal(req: EvaluateDealRequest) -> Dict[str, Any]:
+    q80 = float(LIVE_SCHEMA["mondrian_q_80"].get(req.market, LIVE_SCHEMA["global_q_80"]))
+    pred_log = float(np.log1p(req.predicted_fair_price_usd))
+    lo_80 = float(np.expm1(pred_log - q80))
+    hi_80 = float(np.expm1(pred_log + q80))
 
-    q80_table = conformal["mondrian_quantiles"]["80%"]
-    q90_table = conformal["mondrian_quantiles"]["90%"]
-    q80 = float(q80_table["by_market"].get(req.market, q80_table["global_fallback"]))
-    q90 = float(q90_table["by_market"].get(req.market, q90_table["global_fallback"]))
+    if req.listed_price_usd < lo_80:
+        band = "Below Fair Band (Potential Deal / Anomaly)"
+    elif req.listed_price_usd > hi_80:
+        band = "Above Fair Band (High-Price Outlier)"
+    else:
+        band = "Within Fair Band"
 
-    lo80, hi80 = max(1.0, math.expm1(pred_log - q80)), max(1.0, math.expm1(pred_log + q80))
-    lo90, hi90 = max(1.0, math.expm1(pred_log - q90)), max(1.0, math.expm1(pred_log + q90))
-
-    resp: dict[str, Any] = {
+    return {
         "market": req.market,
-        "predicted_fair_price_usd": round(pred_usd, 2),
-        "mondrian_80_band_usd": [round(lo80, 2), round(hi80, 2)],
-        "mondrian_90_band_usd": [round(lo90, 2), round(hi90, 2)],
+        "listed_price_usd": round(req.listed_price_usd, 2),
+        "predicted_fair_price_usd": round(req.predicted_fair_price_usd, 2),
+        "interval_80_usd": [round(lo_80, 2), round(hi_80, 2)],
+        "price_band": band,
     }
-    if req.listed_price_usd is not None:
-        resp["listed_price_usd"] = round(req.listed_price_usd, 2)
-        resp["pct_diff_from_fair"] = round(((req.listed_price_usd - pred_usd) / pred_usd) * 100.0, 2)
-        resp["band_status"] = tag_price_band(req.listed_price_usd, lo80, hi80)
-    return resp
 
 
 @app.get("/listings")
-def list_test_listings(
-    market: str | None = Query(default=None),
-    band_status: str | None = Query(default=None),
-    limit: int = Query(default=20, ge=1, le=100),
-) -> dict[str, Any]:
-    df = _load_artifacts()["listings"].copy()
+def listings(market: Optional[str] = None, limit: int = 25) -> Dict[str, Any]:
+    if not TEST_PREDS_PATH.exists():
+        raise HTTPException(status_code=404, detail="Precomputed test predictions not found.")
+    df = pd.read_parquet(TEST_PREDS_PATH)
     if market:
-        df = df[df["market"].str.lower() == market.lower()]
-    if band_status:
-        df = df[df["band_status"].str.lower() == band_status.lower()]
-    cols = [
-        "listing_id",
-        "name",
-        "market",
-        "price_usd",
-        "pred_price_usd",
-        "lower_80_usd",
-        "upper_80_usd",
-        "pct_diff_from_fair",
-        "band_status",
-    ]
-    records = df[cols].head(limit).to_dict(orient="records")
-    return {"count": len(records), "listings": records}
+        if market not in ALLOWED_MARKETS:
+            raise HTTPException(status_code=422, detail=f"Unsupported market '{market}'.")
+        df = df[df["market"] == market]
+    return {"count": int(len(df)), "items": df.head(min(limit, 100)).to_dict(orient="records")}

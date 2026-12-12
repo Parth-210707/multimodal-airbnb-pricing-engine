@@ -1,25 +1,77 @@
 {
-  "numeric_cols": [
+  "model_type": "live_lgbm_serving",
+  "numeric_features": [
     "accommodates",
     "bedrooms",
     "beds",
     "bathrooms",
-    "minimum_nights",
     "review_score",
-    "amenity_count",
-    "has_wifi",
-    "has_ac",
-    "has_kitchen",
-    "has_pool",
-    "has_parking",
-    "dist_to_center_km"
+    "cleaning_fee_usd"
   ],
-  "categorical_cols": [
+  "categorical_features": [
     "market",
     "room_type",
     "property_type"
   ],
-  "category_maps": {
+  "feature_names": [
+    "accommodates",
+    "bedrooms",
+    "beds",
+    "bathrooms",
+    "review_score",
+    "cleaning_fee_usd",
+    "market__Barcelona",
+    "market__Hong Kong",
+    "market__Istanbul",
+    "market__Maui",
+    "market__Montreal",
+    "market__New York",
+    "market__Oahu",
+    "market__Other",
+    "market__Porto",
+    "market__Rio De Janeiro",
+    "market__Sydney",
+    "market__The Big Island",
+    "room_type__Entire home/apt",
+    "room_type__Private room",
+    "room_type__Shared room",
+    "property_type__Aparthotel",
+    "property_type__Apartment",
+    "property_type__Bed and breakfast",
+    "property_type__Boat",
+    "property_type__Boutique hotel",
+    "property_type__Bungalow",
+    "property_type__Cabin",
+    "property_type__Casa particular (Cuba)",
+    "property_type__Chalet",
+    "property_type__Condominium",
+    "property_type__Cottage",
+    "property_type__Earth house",
+    "property_type__Farm stay",
+    "property_type__Guest suite",
+    "property_type__Guesthouse",
+    "property_type__Hostel",
+    "property_type__Hotel",
+    "property_type__House",
+    "property_type__Loft",
+    "property_type__Nature lodge",
+    "property_type__Other",
+    "property_type__Pension (South Korea)",
+    "property_type__Resort",
+    "property_type__Serviced apartment",
+    "property_type__Tiny house",
+    "property_type__Townhouse",
+    "property_type__Villa"
+  ],
+  "medians": {
+    "accommodates": 3.0,
+    "bedrooms": 1.0,
+    "beds": 2.0,
+    "bathrooms": 1.0,
+    "review_score": 95.0,
+    "cleaning_fee_usd": 20.8
+  },
+  "categories": {
     "market": [
       "Barcelona",
       "Hong Kong",
@@ -69,22 +121,145 @@
       "Villa"
     ]
   },
-  "feature_order": [
-    "accommodates",
-    "bedrooms",
-    "beds",
-    "bathrooms",
-    "minimum_nights",
-    "review_score",
-    "amenity_count",
-    "has_wifi",
-    "has_ac",
-    "has_kitchen",
-    "has_pool",
-    "has_parking",
-    "dist_to_center_km",
-    "market",
-    "room_type",
-    "property_type"
-  ]
+  "allowed_markets": [
+    "Barcelona",
+    "Hong Kong",
+    "Istanbul",
+    "Maui",
+    "Montreal",
+    "New York",
+    "Oahu",
+    "Other",
+    "Porto",
+    "Rio De Janeiro",
+    "Sydney",
+    "The Big Island"
+  ],
+  "allowed_room_types": [
+    "Entire home/apt",
+    "Private room",
+    "Shared room"
+  ],
+  "allowed_property_types": [
+    "Aparthotel",
+    "Apartment",
+    "Bed and breakfast",
+    "Boat",
+    "Boutique hotel",
+    "Bungalow",
+    "Cabin",
+    "Casa particular (Cuba)",
+    "Chalet",
+    "Condominium",
+    "Cottage",
+    "Earth house",
+    "Farm stay",
+    "Guest suite",
+    "Guesthouse",
+    "Hostel",
+    "Hotel",
+    "House",
+    "Loft",
+    "Nature lodge",
+    "Other",
+    "Pension (South Korea)",
+    "Resort",
+    "Serviced apartment",
+    "Tiny house",
+    "Townhouse",
+    "Villa"
+  ],
+  "conformal_calibration_source": "live_lgbm_serving_cal_residuals",
+  "min_cal_n_for_mondrian": 25,
+  "global_q_80": 0.584931,
+  "global_q_90": 0.760503,
+  "mondrian_q_80": {
+    "Barcelona": 0.566806,
+    "Hong Kong": 0.620957,
+    "Istanbul": 0.721464,
+    "Maui": 0.584931,
+    "Montreal": 0.514376,
+    "New York": 0.609346,
+    "Oahu": 0.553051,
+    "Other": 0.584931,
+    "Porto": 0.520504,
+    "Rio De Janeiro": 0.991337,
+    "Sydney": 0.514775,
+    "The Big Island": 0.584931
+  },
+  "mondrian_q_90": {
+    "Barcelona": 0.760503,
+    "Hong Kong": 0.746059,
+    "Istanbul": 1.121971,
+    "Maui": 0.760503,
+    "Montreal": 0.67544,
+    "New York": 0.776105,
+    "Oahu": 0.683571,
+    "Other": 0.760503,
+    "Porto": 0.613449,
+    "Rio De Janeiro": 1.186485,
+    "Sydney": 0.639718,
+    "The Big Island": 0.760503
+  },
+  "live_test_metrics": {
+    "n_features": 48,
+    "log_rmse": 0.5024,
+    "rmse_usd": 66.74,
+    "mae_usd": 36.57,
+    "r2_log": 0.5633,
+    "global_cov_80": 0.7995,
+    "mondrian_cov_80": 0.8257,
+    "mondrian_cov_90": 0.9123,
+    "median_upper_lower_ratio_80": 3.24,
+    "per_market_80": {
+      "Barcelona": {
+        "n_test": 96,
+        "mondrian_cov_80": 0.7083
+      },
+      "Hong Kong": {
+        "n_test": 95,
+        "mondrian_cov_80": 0.8947
+      },
+      "Istanbul": {
+        "n_test": 106,
+        "mondrian_cov_80": 0.7547
+      },
+      "Maui": {
+        "n_test": 16,
+        "mondrian_cov_80": 0.8125
+      },
+      "Montreal": {
+        "n_test": 128,
+        "mondrian_cov_80": 0.7812
+      },
+      "New York": {
+        "n_test": 97,
+        "mondrian_cov_80": 0.9175
+      },
+      "Oahu": {
+        "n_test": 29,
+        "mondrian_cov_80": 0.7241
+      },
+      "Other": {
+        "n_test": 8,
+        "mondrian_cov_80": 0.875
+      },
+      "Porto": {
+        "n_test": 91,
+        "mondrian_cov_80": 0.8462
+      },
+      "Rio De Janeiro": {
+        "n_test": 111,
+        "mondrian_cov_80": 0.8649
+      },
+      "Sydney": {
+        "n_test": 81,
+        "mondrian_cov_80": 0.8642
+      },
+      "The Big Island": {
+        "n_test": 20,
+        "mondrian_cov_80": 0.95
+      }
+    }
+  }
 }
