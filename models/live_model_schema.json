@@ -1,0 +1,90 @@
+{
+  "numeric_cols": [
+    "accommodates",
+    "bedrooms",
+    "beds",
+    "bathrooms",
+    "minimum_nights",
+    "review_score",
+    "amenity_count",
+    "has_wifi",
+    "has_ac",
+    "has_kitchen",
+    "has_pool",
+    "has_parking",
+    "dist_to_center_km"
+  ],
+  "categorical_cols": [
+    "market",
+    "room_type",
+    "property_type"
+  ],
+  "category_maps": {
+    "market": [
+      "Barcelona",
+      "Hong Kong",
+      "Istanbul",
+      "Maui",
+      "Montreal",
+      "New York",
+      "Oahu",
+      "Other",
+      "Porto",
+      "Rio De Janeiro",
+      "Sydney",
+      "The Big Island"
+    ],
+    "room_type": [
+      "Entire home/apt",
+      "Private room",
+      "Shared room"
+    ],
+    "property_type": [
+      "Aparthotel",
+      "Apartment",
+      "Bed and breakfast",
+      "Boat",
+      "Boutique hotel",
+      "Bungalow",
+      "Cabin",
+      "Casa particular (Cuba)",
+      "Chalet",
+      "Condominium",
+      "Cottage",
+      "Earth house",
+      "Farm stay",
+      "Guest suite",
+      "Guesthouse",
+      "Hostel",
+      "Hotel",
+      "House",
+      "Loft",
+      "Nature lodge",
+      "Other",
+      "Pension (South Korea)",
+      "Resort",
+      "Serviced apartment",
+      "Tiny house",
+      "Townhouse",
+      "Villa"
+    ]
+  },
+  "feature_order": [
+    "accommodates",
+    "bedrooms",
+    "beds",
+    "bathrooms",
+    "minimum_nights",
+    "review_score",
+    "amenity_count",
+    "has_wifi",
+    "has_ac",
+    "has_kitchen",
+    "has_pool",
+    "has_parking",
+    "dist_to_center_km",
+    "market",
+    "room_type",
+    "property_type"
+  ]
+}

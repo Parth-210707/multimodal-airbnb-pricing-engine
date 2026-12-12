@@ -1,81 +1,150 @@
 {
-  "n_calibration": 901,
-  "n_test": 891,
-  "coverage": {
+  "primary_model": "lgbm_tabular",
+  "n_calibration_untouched": 894,
+  "n_test": 878,
+  "global_coverage": {
     "80%": {
       "target_coverage": 0.8,
-      "empirical_coverage": 0.8159,
-      "conformal_q_log": 0.5698,
-      "median_interval_width_local": 154.72
+      "empirical_coverage": 0.7802,
+      "conformal_q_log": 0.5299,
+      "median_width_usd": 79.04,
+      "median_upper_lower_ratio": 2.93
     },
     "90%": {
       "target_coverage": 0.9,
-      "empirical_coverage": 0.8934,
-      "conformal_q_log": 0.7318,
-      "median_interval_width_local": 205.6
+      "empirical_coverage": 0.8975,
+      "conformal_q_log": 0.7453,
+      "median_width_usd": 116.24,
+      "median_upper_lower_ratio": 4.54
     }
   },
-  "deal_counts": {
-    "Fairly Priced": 727,
-    "Underpriced Hidden Gem": 82,
-    "Overpriced Listing": 82
+  "mondrian_coverage": {
+    "80%": {
+      "target_coverage": 0.8,
+      "empirical_coverage": 0.8075,
+      "median_width_usd": 79.72,
+      "median_upper_lower_ratio": 2.86
+    },
+    "90%": {
+      "target_coverage": 0.9,
+      "empirical_coverage": 0.9203,
+      "median_width_usd": 118.91,
+      "median_upper_lower_ratio": 4.23
+    }
   },
-  "sample_hidden_gems": [
+  "mondrian_quantiles": {
+    "80%": {
+      "global_fallback": 0.5299,
+      "by_market": {
+        "Barcelona": 0.5249,
+        "Hong Kong": 0.5001,
+        "Istanbul": 0.6967,
+        "Maui": 0.5299,
+        "Montreal": 0.4583,
+        "New York": 0.5223,
+        "Oahu": 0.484,
+        "Other": 0.5299,
+        "Porto": 0.4796,
+        "Rio De Janeiro": 0.8577,
+        "Sydney": 0.4576,
+        "The Big Island": 0.5299
+      }
+    },
+    "90%": {
+      "global_fallback": 0.7453,
+      "by_market": {
+        "Barcelona": 0.7169,
+        "Hong Kong": 0.7127,
+        "Istanbul": 1.1681,
+        "Maui": 0.7453,
+        "Montreal": 0.6232,
+        "New York": 0.6978,
+        "Oahu": 0.7701,
+        "Other": 0.7453,
+        "Porto": 0.6417,
+        "Rio De Janeiro": 1.1058,
+        "Sydney": 0.6723,
+        "The Big Island": 0.7453
+      }
+    }
+  },
+  "per_market_coverage_80": [
     {
-      "listing_id": "4031809",
-      "market": "New York",
-      "name": "Prewar classic NYC apartment.",
-      "price": 16.0,
-      "pred_price": 104.21189779143894,
-      "lower_80": 58.51,
-      "pct_diff_from_fair": -84.64666670592538
+      "market": "Montreal",
+      "n_test": 128,
+      "global_cov_80": 0.8125,
+      "mondrian_cov_80": 0.7422
     },
     {
-      "listing_id": "13906039",
       "market": "Rio De Janeiro",
-      "name": "Quarto 9 Camas ( Suite) LE HOUSE HOSTEL 2",
-      "price": 48.0,
-      "pred_price": 245.65604401198908,
-      "lower_80": 138.52,
-      "pct_diff_from_fair": -80.46048482419697
+      "n_test": 111,
+      "global_cov_80": 0.6216,
+      "mondrian_cov_80": 0.8559
     },
     {
-      "listing_id": "19494546",
       "market": "Istanbul",
-      "name": "4floor house in Taksim,Taksimde 4katli m\u00fcstakil ev",
-      "price": 58.0,
-      "pred_price": 213.77130444472792,
-      "lower_80": 120.48,
-      "pct_diff_from_fair": -72.86820130014395
+      "n_test": 106,
+      "global_cov_80": 0.6604,
+      "mondrian_cov_80": 0.8113
+    },
+    {
+      "market": "New York",
+      "n_test": 97,
+      "global_cov_80": 0.8969,
+      "mondrian_cov_80": 0.8969
+    },
+    {
+      "market": "Barcelona",
+      "n_test": 96,
+      "global_cov_80": 0.7292,
+      "mondrian_cov_80": 0.7292
+    },
+    {
+      "market": "Hong Kong",
+      "n_test": 95,
+      "global_cov_80": 0.8,
+      "mondrian_cov_80": 0.7895
+    },
+    {
+      "market": "Porto",
+      "n_test": 91,
+      "global_cov_80": 0.8791,
+      "mondrian_cov_80": 0.8681
+    },
+    {
+      "market": "Sydney",
+      "n_test": 81,
+      "global_cov_80": 0.8765,
+      "mondrian_cov_80": 0.7901
+    },
+    {
+      "market": "Oahu",
+      "n_test": 29,
+      "global_cov_80": 0.7241,
+      "mondrian_cov_80": 0.7241
+    },
+    {
+      "market": "The Big Island",
+      "n_test": 20,
+      "global_cov_80": 0.85,
+      "mondrian_cov_80": 0.85
+    },
+    {
+      "market": "Maui",
+      "n_test": 16,
+      "global_cov_80": 0.75,
+      "mondrian_cov_80": 0.75
+    },
+    {
+      "market": "Other",
+      "n_test": 8,
+      "global_cov_80": 1.0,
+      "mondrian_cov_80": 1.0
     }
   ],
-  "sample_overpriced": [
-    {
-      "listing_id": "743417",
-      "market": "Montreal",
-      "name": "chambre a lou\u00e9 a montr\u00e9al",
-      "price": 380.0,
-      "pred_price": 43.23155214053289,
-      "upper_80": 77.2,
-      "pct_diff_from_fair": 778.9876402418615
-    },
-    {
-      "listing_id": "24857815",
-      "market": "Montreal",
-      "name": "Large 2 Bedroom In Tour Des Canadiens",
-      "price": 950.0,
-      "pred_price": 141.1660377903801,
-      "upper_80": 250.34,
-      "pct_diff_from_fair": 572.9663982003033
-    },
-    {
-      "listing_id": "27355273",
-      "market": "Istanbul",
-      "name": "Dizi/Film icin kiralanir. Let's share my home ! :)",
-      "price": 649.0,
-      "pred_price": 99.5068908533231,
-      "upper_80": 176.69,
-      "pct_diff_from_fair": 552.216137429769
-    }
-  ]
+  "band_status_counts": {
+    "Within Fair Band": 709,
+    "Above Fair Band (High-Price Outlier)": 91,
+    "Below Fair Band (Potential Deal / Anomaly)": 78
+  }
 }

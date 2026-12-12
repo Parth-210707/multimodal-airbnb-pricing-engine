@@ -1,57 +1,130 @@
-﻿# Multimodal Airbnb Dynamic Pricing & Hidden-Deal Detector
+﻿# Airbnb Pricing Benchmark & Mondrian Conformal Outlier Engine
 
-<p>
-  <a href="https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/"><img src="https://img.shields.io/badge/Live%20Demo-Streamlit-ff4b4b?logo=streamlit&logoColor=white" alt="Live Demo" /></a>
-  <a href="https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions/workflows/ci.yml">
-    <img src="https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
-  </a>
-  <img src="https://img.shields.io/badge/Python-3.11-blue" alt="Python 3.11" />
-  <img src="https://img.shields.io/badge/PyTorch-Multimodal%20Attention-ee4c2c" alt="PyTorch" />
-  <img src="https://img.shields.io/badge/Uncertainty-Split%20Conformal-0f766e" alt="Split Conformal" />
-</p>
+[[https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions/workflows/ci.yml/badge.svg]](https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions)
+[[https://img.shields.io/badge/Streamlit-Live%20Demo-FF4B4B?logo=streamlit&logoColor=white]](https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/)
+[[https://img.shields.io/badge/License-MIT-green.svg]](LICENSE)
 
-An end-to-end **3-Modality Machine Learning & Deep Learning pricing system** that combines **CLIP listing photo embeddings (512-dim)**, **listing description text embeddings (1536-dim)**, and **structured property specifications** to estimate fair nightly prices, construct finite-sample **Split Conformal Prediction intervals**, and detect **Underpriced Hidden Gems** vs. **Overpriced Listings** across 12 global Airbnb markets.
+An end-to-end pricing benchmark, uncertainty quantification, and live inference system built on the Hugging Face [`MongoDB/airbnb_embeddings`](https://huggingface.co/datasets/MongoDB/airbnb_embeddings) dataset (`5,555` raw listings across `12` global markets with tabular specs, `512`-dim CLIP image embeddings, and `1536`-dim OpenAI text embeddings).
 
-## Key Results (Unseen Host-Grouped Test Split, N = 891)
+**Key Empirical Finding (No Overclaiming):** Under strict zero-leakage host-grouped splits (`N = 4,512` clean listings, `2,326` training rows) and FX-normalized USD pricing, adding frozen CLIP image and text embeddings does **not** yield a statistically significant improvement over well-engineered tabular LightGBM (`0.4680` Log-RMSE / `$34.38` MAE; paired 95% bootstrap CI `[-0.0147, +0.0075]` crosses zero). Because of this negative multimodal finding, **`lgbm_tabular`** is selected as the primary production pricing and conformal model.
 
-### 1. Multimodal Ablation Study
-All preprocessing, SVD projections, and early-stopping validation were fit strictly inside the training split with **zero shared hosts** across Train (2,649), Calibration (901), and Test (891).
+---
 
-| Model | Test Log-RMSE | Test RMSE (Local) | Test MAE (Local) | Test R2 (Log) | Test R2 (Price) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Ridge Regression (Tabular Only) | 0.5107 | 136.11 | 77.96 | 0.6726 | 0.5411 |
-| PyTorch 3-Branch Attention Net | 0.4868 | 124.63 | 73.77 | 0.7025 | 0.6153 |
-| LightGBM (Tabular + Text SVD) | 0.4764 | 120.31 | 68.54 | 0.7151 | 0.6415 |
-| LightGBM (Tabular + Image SVD) | 0.4753 | 121.26 | 68.76 | 0.7164 | 0.6358 |
-| LightGBM (Tabular Only) | 0.4732 | 119.62 | **67.79** | 0.7189 | 0.6456 |
-| LightGBM (Full Multimodal SVD) | 0.4716 | 120.21 | 68.29 | 0.7208 | 0.6421 |
-| **Hybrid Ensemble (PyTorch + LGBM)** | **0.4617** | **118.84** | 68.05 | **0.7324** | **0.6502** |
+## Live Links & Artifacts
 
-*Takeaway:* While standalone PyTorch trails tree-based LightGBM on tabular-heavy features, combining the PyTorch 3-branch multimodal attention network with Multimodal LightGBM delivers the best test performance across Log-RMSE (0.4617, -9.6% vs. Ridge and -2.4% vs. Tabular LightGBM), RMSE (118.84), and R2 (0.7324 log / 0.6502 price).
+- **Interactive Dashboard:** [Streamlit Cloud Live App](https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/) (includes a live new-listing USD price + Mondrian interval estimator)
+- **Live Inference API:** FastAPI `POST /predict` powered by a pickle-free LightGBM text booster (`models/live_lgbm_model.txt`) and per-market Mondrian quantiles (`models/conformal_metrics.json`)
 
-<p><img src="assets/model_ablation.png" alt="Multimodal Ablation Study" width="760" /></p>
+---
 
-### 2. Split Conformal Uncertainty & Deal Detection
-Using the untouched 901-row calibration split, finite-sample Split Conformal Prediction in log-price space produces multiplicative fair-price bands that closely match nominal guarantees on unseen test listings:
+## Leakage-Free Experimental Design
 
-| Confidence Level | Target Coverage | Empirical Test Coverage | Conformal Quantile (Log) | Median Band Width (Local) |
+1. **Host-Grouped 4-Way Split Before Any Statistics:** Listings are grouped strictly by `host_id` (`4,240` unique hosts; `zero_host_leakage_verified = true`) into:
+   - `train_fit` (`2,326` rows) — feature fitting, market collapse, 1%–99% per-market outlier bounds, median imputation, city centers, SVD, and model training
+   - `train_val` (`414` rows) — LightGBM early stopping, PyTorch early stopping, and ensemble blend tuning
+   - `cal` (`894` rows) — **100% untouched** during preprocessing, training, and tuning; reserved exclusively for finite-sample conformal calibration
+   - `test` (`878` rows) — final unseen evaluation
+2. **USD Currency Normalization:** Raw local-currency prices across markets (HKD, TRY, BRL, CAD, AUD, EUR, USD) are converted to approximate USD (`price_usd`) using explicit static FX rates before per-market percentile filtering (`$8.46`–`$1,169.48`, median `$72.80`), avoiding uneven local-currency truncation.
+3. **Control & Feature Ablations:** Includes a **Tabular-Only PyTorch MLP + LightGBM Control Ensemble** (to separate ensembling gains from modality gains) and a **`cleaning_fee_usd` ablation** to quantify reliance on price-adjacent host fees.
+
+---
+
+## 10-Model Unseen Test Benchmark (`N = 878`, USD)
+
+| Model | Log-RMSE | RMSE (USD) | MAE (USD) | R2 (Log) | R2 (Price) | MAPE (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`lgbm_tabular` (Selected)** | **0.4680** | **62.46** | **34.38** | **0.6210** | **0.5254** | **39.32** |
+| `tabular_control_ensemble` | 0.4684 | 63.36 | 34.59 | 0.6205 | 0.5115 | 39.52 |
+| `lgbm_multimodal` | 0.4710 | 64.21 | 35.37 | 0.6162 | 0.4984 | 39.97 |
+| `multimodal_hybrid_ensemble` | 0.4713 | 63.87 | 35.27 | 0.6157 | 0.5037 | 40.46 |
+| `lgbm_tab_image` | 0.4716 | 64.08 | 35.24 | 0.6152 | 0.5003 | 39.76 |
+| `lgbm_tab_text` | 0.4735 | 62.84 | 35.07 | 0.6120 | 0.5195 | 40.49 |
+| `lgbm_tabular_no_cleaning_fee` | 0.4813 | 66.23 | 35.91 | 0.5992 | 0.4663 | 40.33 |
+| `pytorch_tabular_mlp` | 0.5136 | 70.46 | 38.71 | 0.5435 | 0.3960 | 45.24 |
+| `pytorch_multimodal_net` | 0.5233 | 70.20 | 40.06 | 0.5262 | 0.4004 | 48.93 |
+| `ridge_tabular` | 0.5385 | 158.63 | 42.75 | 0.4982 | -2.0620 | 54.59 |
+
+### Paired 95% Bootstrap Confidence Intervals (`n_boot = 1,000`, Log-RMSE Improvement)
+
+| Comparison | Point Delta | 95% Bootstrap CI | Statistically Significant? |
+| :--- | :---: | :---: | :---: |
+| `multimodal_hybrid` vs `lgbm_tabular` | `-0.0033` | `[-0.0147, +0.0075]` | **No** |
+| `multimodal_hybrid` vs `tabular_control_ensemble` | `-0.0029` | `[-0.0127, +0.0061]` | **No** |
+| `tabular_control_ensemble` vs `lgbm_tabular` | `-0.0004` | `[-0.0038, +0.0031]` | **No** |
+
+- Removing `cleaning_fee_usd` increases Log-RMSE modestly from `0.4680` to `0.4813` (`+0.0133`), confirming it helps as a size/service signal without dominating the model.
+
+[assets/model_comparison.png]
+
+---
+
+## Global vs. Mondrian Conformal Prediction
+
+A single global conformal quantile under-covers high-variance markets like Rio De Janeiro (`62.2%`) and Istanbul (`66.0%`). Applying **Mondrian (per-market) finite-sample split conformal calibration** on the untouched `cal` split (`894` rows, with global fallback for small markets) stabilizes market-level coverage while tightening the median upper/lower interval ratio.
+
+| Method | Target | Empirical Test Coverage | Median Width (USD) | Median Upper / Lower Ratio |
 | :--- | :---: | :---: | :---: | :---: |
-| **80% Band** | 80.0% | **81.59%** | 0.5698 | 154.72 |
-| **90% Band** | 90.0% | **89.34%** | 0.7318 | 205.60 |
+| Global Conformal | 80% | 78.02% | $79.04 | 2.93x |
+| **Mondrian Conformal** | **80%** | **80.75%** | **$79.72** | **2.86x** |
+| Global Conformal | 90% | 89.75% | $116.24 | 4.54x |
+| **Mondrian Conformal** | **90%** | **92.03%** | **$118.91** | **4.23x** |
 
-- **80% Deal Breakdown (N = 891):** 727 Fairly Priced (81.6%), **82 Underpriced Hidden Gems** (9.2%), and **82 Overpriced Listings** (9.2%) — symmetric tail counts confirm unbiased predictions.
+### Per-Market 80% Conditional Coverage (Unseen Test, `N = 878`)
 
-<p><img src="assets/conformal_coverage.png" alt="Split Conformal Coverage" width="760" /></p>
-<p><img src="assets/deal_distribution.png" alt="Deal Distribution Across Markets" width="760" /></p>
+| Market | Test N | Global 80% Cov | Mondrian 80% Cov |
+| :--- | :---: | :---: | :---: |
+| Montreal | 128 | 81.25% | 74.22% |
+| **Rio De Janeiro** | **111** | **62.16%** | **85.59%** |
+| **Istanbul** | **106** | **66.04%** | **81.13%** |
+| New York | 97 | 89.69% | 89.69% |
+| Barcelona | 96 | 72.92% | 72.92% |
+| Hong Kong | 95 | 80.00% | 78.95% |
+| Porto | 91 | 87.91% | 86.81% |
+| Sydney | 81 | 87.65% | 79.01% |
+| Oahu | 29 | 72.41% | 72.41% |
+| The Big Island | 20 | 85.00% | 85.00% |
+| Maui | 16 | 75.00% | 75.00% |
+| Other | 8 | 100.00% | 100.00% |
+
+**Price-Band Outlier Counts (80% Mondrian Band, `N = 878`):**
+- `Within Fair Band`: `709` (`80.8%`)
+- `Above Fair Band (High-Price Outlier)`: `91` (`10.4%`)
+- `Below Fair Band (Potential Deal / Anomaly)`: `78` (`8.9%`)
+
+[assets/conditional_coverage.png]
+[assets/conformal_intervals.png]
+
+---
 
 ## Quickstart
-- Install: `pip install -r requirements.txt`
-- Run automated tests: `python -m pytest -v`
-- Start FastAPI server (works on fresh clone using committed Parquet artifacts): `uvicorn api.app:app --reload`
-- Launch Map-First Streamlit app: `streamlit run dashboard/streamlit_app.py`
 
-## Dataset Attribution & Limitations
-- **Dataset:** MongoDB/airbnb_embeddings on Hugging Face (5,555 raw listings -> 4,441 clean multimodal listings with 512-dim CLIP image embeddings and 1536-dim text embeddings).
-- **Local Currency Note:** Prices in the source dataset are reported in each market's local listed currency (e.g., HKD for Hong Kong, EUR for Barcelona/Porto, USD for New York). Modeling in log1p(price) with market features handles scale differences cleanly, and the UI explicitly labels prices as local listed currency.
-- **Offline Snapshot:** Listings represent a static historical snapshot rather than live seasonal demand.
+### 1. Run Serving Stack (API + Dashboard)
+```bash
+pip install -r requirements.txt
+uvicorn api.app:app --reload
+streamlit run dashboard/streamlit_app.py
+```
 
+### 2. Live Price Prediction Example (`POST /predict`)
+```bash
+curl -X POST [http://127.0.0.1:8000/predict](http://127.0.0.1:8000/predict) \
+  -H "Content-Type: application/json" \
+  -d '{"market":"New York","room_type":"Entire home/apt","property_type":"Apartment","accommodates":4,"bedrooms":2,"beds":2,"bathrooms":1.5,"cleaning_fee_usd":75,"num_amenities":20,"review_score":95}'
+```
+
+### 3. Reproduce Full Training Pipeline & Tests
+```bash
+pip install -r requirements.txt -r requirements-train.txt
+python run_all.py
+pytest -q
+```
+
+---
+
+## Limitations & Honest Caveats
+
+- **Small Static Snapshot:** The dataset contains `4,512` usable listings from a single historical snapshot (`MongoDB/airbnb_embeddings`) without seasonality, calendar availability, or dynamic demand signals.
+- **Approximate Static FX Rates:** Local prices are converted to USD via fixed approximate exchange rates; historical FX fluctuations are not modeled.
+- **Wide Prediction Bands (`~2.86x`):** Nightly rental prices exhibit high idiosyncratic variance (interior quality, view, exact street block) not captured by tabular features or frozen embeddings.
+- **Statistical Outliers, Not Verified Deals:** Listings flagged `Below Fair Band` or `Above Fair Band` are residual tail outliers (which include hostel dorms, data anomalies, and specialty rentals), not booking-validated bargains.
+- **Single Host-Grouped Split:** Uncertainty is quantified via paired bootstrap CIs on the unseen test split (`N = 878`) and untouched conformal calibration (`N = 894`), rather than repeated outer K-fold CV.
