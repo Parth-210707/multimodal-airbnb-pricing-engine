@@ -1,17 +1,64 @@
 ﻿import json
 from pathlib import Path
 
+import lightgbm as lgb
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from api.app import ALLOWED_MARKETS, ALLOWED_PROPERTY_TYPES, ALLOWED_ROOM_TYPES, LIVE_SCHEMA, predict_live_price
-
 st.set_page_config(page_title="Airbnb Pricing & Mondrian Conformal Engine", layout="wide")
 
-MODELS_DIR = Path("models")
-parquet_files = sorted(MODELS_DIR.glob("*.parquet"))
-df = pd.read_parquet(parquet_files[0])
+ROOT = Path(__file__).resolve().parent.parent
+MODELS_DIR = ROOT / "models"
+
+@st.cache_resource
+def load_live_model():
+    with open(MODELS_DIR / "live_model_schema.json", "r", encoding="utf-8") as f:
+        schema = json.load(f)
+    booster = lgb.Booster(model_file=str(MODELS_DIR / "live_lgbm_model.txt"))
+    return schema, booster
+
+@st.cache_data
+def load_test_data():
+    parquet_files = sorted(MODELS_DIR.glob("*.parquet"))
+    return pd.read_parquet(parquet_files[0])
+
+LIVE_SCHEMA, LIVE_BOOSTER = load_live_model()
+df = load_test_data()
+
+ALLOWED_MARKETS = LIVE_SCHEMA["allowed_markets"]
+ALLOWED_ROOM_TYPES = LIVE_SCHEMA.get("allowed_room_types", ["Entire home/apt", "Private room", "Shared room"])
+ALLOWED_PROPERTY_TYPES = LIVE_SCHEMA.get("allowed_property_types", ["Apartment", "House"])
+
+def predict_live_price(payload: dict) -> dict:
+    num_cols = LIVE_SCHEMA["numeric_features"]
+    cat_cols = LIVE_SCHEMA["categorical_features"]
+    medians = LIVE_SCHEMA["medians"]
+    categories = LIVE_SCHEMA["categories"]
+    feature_names = LIVE_SCHEMA["feature_names"]
+
+    row = {}
+    for c in num_cols:
+        val = payload.get(c, medians[c])
+        row[c] = float(medians[c] if val is None else val)
+    for c in cat_cols:
+        val = str(payload.get(c, "Other"))
+        for cat in categories[c]:
+            row[f"{c}__{cat}"] = 1.0 if val == cat else 0.0
+
+    X = pd.DataFrame([[row[col] for col in feature_names]], columns=feature_names)
+    pred_log = float(LIVE_BOOSTER.predict(X)[0])
+    pred_usd = float(np.expm1(pred_log))
+
+    market = str(payload["market"])
+    q80 = float(LIVE_SCHEMA["mondrian_q_80"].get(market, LIVE_SCHEMA["global_q_80"]))
+    q90 = float(LIVE_SCHEMA["mondrian_q_90"].get(market, LIVE_SCHEMA["global_q_90"]))
+    return {
+        "predicted_price_usd": round(pred_usd, 2),
+        "interval_80_usd": [round(float(np.expm1(pred_log - q80)), 2), round(float(np.expm1(pred_log + q80)), 2)],
+        "interval_90_usd": [round(float(np.expm1(pred_log - q90)), 2), round(float(np.expm1(pred_log + q90)), 2)],
+    }
 
 pred_col = "pred_usd" if "pred_usd" in df.columns else ("predicted_price_usd" if "predicted_price_usd" in df.columns else df.columns[0])
 lo_col = "lower_80_usd" if "lower_80_usd" in df.columns else ("mondrian_lower_80" if "mondrian_lower_80" in df.columns else None)
@@ -29,8 +76,8 @@ with st.expander("Live USD Price & Mondrian Conformal Estimator (Self-Calibrated
     c1, c2, c3 = st.columns(3)
     with c1:
         mkt = st.selectbox("Market", ALLOWED_MARKETS, index=ALLOWED_MARKETS.index("New York") if "New York" in ALLOWED_MARKETS else 0)
-        rtype = st.selectbox("Room Type", ALLOWED_ROOM_TYPES or ["Entire home/apt", "Private room", "Shared room"])
-        ptype = st.selectbox("Property Type", ALLOWED_PROPERTY_TYPES or ["Apartment", "House"])
+        rtype = st.selectbox("Room Type", ALLOWED_ROOM_TYPES)
+        ptype = st.selectbox("Property Type", ALLOWED_PROPERTY_TYPES)
     with c2:
         accommodates = st.slider("Accommodates", 1, 16, 4)
         bedrooms = st.slider("Bedrooms", 0, 10, 2)
@@ -53,8 +100,8 @@ with st.expander("Live USD Price & Mondrian Conformal Estimator (Self-Calibrated
     })
     m1, m2, m3 = st.columns(3)
     m1.metric("Predicted Nightly Price (USD)", f"${res['predicted_price_usd']:.2f}")
-    m2.metric("80% Mondrian Band (USD)", f"${res['interval_80_usd'][0]:.2f} -${res['interval_80_usd'][1]:.2f}")
-    m3.metric("90% Mondrian Band (USD)", f"${res['interval_90_usd'][0]:.2f} -${res['interval_90_usd'][1]:.2f}")
+    m2.metric("80% Mondrian Band (USD)", f"${res['interval_80_usd'][0]:.2f} - ${res['interval_80_usd'][1]:.2f}")
+    m3.metric("90% Mondrian Band (USD)", f"${res['interval_90_usd'][0]:.2f} - ${res['interval_90_usd'][1]:.2f}")
     lm = LIVE_SCHEMA["live_test_metrics"]
     st.caption(
         f"Serving model: {lm['n_features']} features | Unseen Test Log-RMSE: {lm['log_rmse']} | "
