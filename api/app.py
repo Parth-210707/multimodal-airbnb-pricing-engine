@@ -1,24 +1,28 @@
 """
-FastAPI service for Multimodal Airbnb Dynamic Pricing & Hidden-Deal Detector.
-Works out-of-the-box on a fresh clone using precomputed Parquet & JSON artifacts.
+FastAPI service for Multimodal Airbnb Pricing Benchmark & Conformal Outlier Engine.
+Includes a real live /predict endpoint powered by the pickle-free LightGBM text booster
+and Market-Conditional (Mondrian) Conformal intervals.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
+import lightgbm as lgb
+import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from src.uncertainty.conformal import tag_deal
+from src.uncertainty.conformal import tag_price_band
 
 app = FastAPI(
-    title="Multimodal Airbnb Pricing & Deal Detector API",
-    version="1.0.0",
-    description="3-Modality (Image + Text + Tabular) Airbnb Fair-Price & Split Conformal Deal API",
+    title="Airbnb Pricing & Mondrian Conformal Outlier API",
+    version="2.0.0",
+    description="Live USD fair-price prediction + Market-Conditional (Mondrian) Conformal intervals + Benchmark Explorer",
 )
 
 MODELS_DIR = Path("models")
@@ -28,104 +32,120 @@ _CACHE: dict[str, Any] = {}
 def _load_artifacts() -> dict[str, Any]:
     if not _CACHE:
         listings_path = MODELS_DIR / "test_listings_enriched.parquet"
-        shap_path = MODELS_DIR / "test_shap_grouped.parquet"
-        metrics_path = MODELS_DIR / "all_model_metrics.json"
-        conformal_path = MODELS_DIR / "conformal_summary.json"
-
-        if not listings_path.exists():
+        live_model_path = MODELS_DIR / "live_lgbm_model.txt"
+        schema_path = MODELS_DIR / "live_model_schema.json"
+        if not listings_path.exists() or not live_model_path.exists():
             raise HTTPException(
                 status_code=503,
-                detail="Artifacts not found in models/. Run pipeline scripts first.",
+                detail="Artifacts missing in models/. Run `python run_all.py` first.",
             )
         _CACHE["listings"] = pd.read_parquet(listings_path)
-        _CACHE["shap"] = pd.read_parquet(shap_path) if shap_path.exists() else None
-        _CACHE["metrics"] = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else {}
-        _CACHE["conformal"] = json.loads(conformal_path.read_text(encoding="utf-8")) if conformal_path.exists() else {}
+        _CACHE["shap"] = pd.read_parquet(MODELS_DIR / "test_shap_grouped.parquet") if (MODELS_DIR / "test_shap_grouped.parquet").exists() else None
+        _CACHE["metrics"] = json.loads((MODELS_DIR / "all_model_metrics.json").read_text(encoding="utf-8"))
+        _CACHE["conformal"] = json.loads((MODELS_DIR / "conformal_summary.json").read_text(encoding="utf-8"))
+        _CACHE["booster"] = lgb.Booster(model_file=str(live_model_path))
+        _CACHE["schema"] = json.loads(schema_path.read_text(encoding="utf-8"))
     return _CACHE
 
 
-class DealEvalRequest(BaseModel):
-    listed_price: float = Field(..., gt=0, description="Actual listed nightly price in local market currency")
-    predicted_fair_price: float = Field(..., gt=0, description="Model predicted fair price")
-    conformal_q_log: float = Field(0.5698, gt=0, description="Split conformal quantile in log-price space")
+class RawListingRequest(BaseModel):
+    market: str = Field("New York", description="City/market name (e.g. New York, Barcelona, Sydney)")
+    room_type: str = Field("Entire home/apt")
+    property_type: str = Field("Apartment")
+    accommodates: int = Field(2, ge=1, le=20)
+    bedrooms: int = Field(1, ge=0, le=15)
+    beds: int = Field(1, ge=0, le=20)
+    bathrooms: float = Field(1.0, ge=0.0, le=10.0)
+    minimum_nights: int = Field(2, ge=1, le=90)
+    review_score: float = Field(95.0, ge=0.0, le=100.0)
+    amenity_count: int = Field(15, ge=0, le=100)
+    has_wifi: int = Field(1, ge=0, le=1)
+    has_ac: int = Field(1, ge=0, le=1)
+    has_kitchen: int = Field(1, ge=0, le=1)
+    has_pool: int = Field(0, ge=0, le=1)
+    has_parking: int = Field(0, ge=0, le=1)
+    dist_to_center_km: float = Field(3.0, ge=0.0, le=100.0)
+    listed_price_usd: float | None = Field(default=None, gt=0, description="Optional actual price in USD to classify against 80% Mondrian band")
 
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    artifacts_ready = (MODELS_DIR / "test_listings_enriched.parquet").exists()
-    return {"status": "ok", "artifacts_ready": artifacts_ready}
+    ready = (MODELS_DIR / "live_lgbm_model.txt").exists() and (MODELS_DIR / "test_listings_enriched.parquet").exists()
+    return {"status": "ok", "live_model_ready": ready}
 
 
 @app.get("/metrics")
 def get_metrics() -> dict[str, Any]:
     data = _load_artifacts()
     return {
-        "model_metrics": data["metrics"],
+        "benchmark_metrics": data["metrics"],
         "conformal_summary": data["conformal"],
     }
 
 
+@app.post("/predict")
+def predict_raw_listing(req: RawListingRequest) -> dict[str, Any]:
+    """Live fair-price inference + Mondrian 80% & 90% Conformal Intervals for any new raw listing."""
+    data = _load_artifacts()
+    schema = data["schema"]
+    booster: lgb.Booster = data["booster"]
+    conformal = data["conformal"]
+
+    row_vals: list[float] = []
+    req_dict = req.model_dump()
+    for col in schema["numeric_cols"]:
+        row_vals.append(float(req_dict[col]))
+    for col in schema["categorical_cols"]:
+        cats: list[str] = schema["category_maps"][col]
+        val = str(req_dict[col])
+        code = cats.index(val) if val in cats else -1
+        row_vals.append(float(code))
+
+    pred_log = float(booster.predict(np.array([row_vals], dtype=np.float64))[0])
+    pred_usd = max(1.0, math.expm1(pred_log))
+
+    q80_table = conformal["mondrian_quantiles"]["80%"]
+    q90_table = conformal["mondrian_quantiles"]["90%"]
+    q80 = float(q80_table["by_market"].get(req.market, q80_table["global_fallback"]))
+    q90 = float(q90_table["by_market"].get(req.market, q90_table["global_fallback"]))
+
+    lo80, hi80 = max(1.0, math.expm1(pred_log - q80)), max(1.0, math.expm1(pred_log + q80))
+    lo90, hi90 = max(1.0, math.expm1(pred_log - q90)), max(1.0, math.expm1(pred_log + q90))
+
+    resp: dict[str, Any] = {
+        "market": req.market,
+        "predicted_fair_price_usd": round(pred_usd, 2),
+        "mondrian_80_band_usd": [round(lo80, 2), round(hi80, 2)],
+        "mondrian_90_band_usd": [round(lo90, 2), round(hi90, 2)],
+    }
+    if req.listed_price_usd is not None:
+        resp["listed_price_usd"] = round(req.listed_price_usd, 2)
+        resp["pct_diff_from_fair"] = round(((req.listed_price_usd - pred_usd) / pred_usd) * 100.0, 2)
+        resp["band_status"] = tag_price_band(req.listed_price_usd, lo80, hi80)
+    return resp
+
+
 @app.get("/listings")
-def list_deals(
+def list_test_listings(
     market: str | None = Query(default=None),
-    deal_label: str | None = Query(default=None),
+    band_status: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, Any]:
     df = _load_artifacts()["listings"].copy()
     if market:
         df = df[df["market"].str.lower() == market.lower()]
-    if deal_label:
-        df = df[df["deal_label"].str.lower() == deal_label.lower()]
-
+    if band_status:
+        df = df[df["band_status"].str.lower() == band_status.lower()]
     cols = [
         "listing_id",
         "name",
         "market",
-        "price",
-        "pred_price",
-        "lower_80",
-        "upper_80",
+        "price_usd",
+        "pred_price_usd",
+        "lower_80_usd",
+        "upper_80_usd",
         "pct_diff_from_fair",
-        "deal_label",
+        "band_status",
     ]
     records = df[cols].head(limit).to_dict(orient="records")
     return {"count": len(records), "listings": records}
-
-
-@app.get("/listings/{listing_id}")
-def get_listing_xray(listing_id: str) -> dict[str, Any]:
-    data = _load_artifacts()
-    df = data["listings"]
-    match = df[df["listing_id"].astype(str) == str(listing_id)]
-    if match.empty:
-        raise HTTPException(status_code=404, detail=f"Listing {listing_id} not found.")
-    row = match.iloc[0].to_dict()
-
-    top_shap: list[dict[str, Any]] = []
-    if data["shap"] is not None:
-        s_match = data["shap"][data["shap"]["listing_id"].astype(str) == str(listing_id)]
-        if not s_match.empty:
-            s_vals = s_match.iloc[0].drop(labels=["listing_id", "base_value_log"]).astype(float)
-            top_feats = s_vals.abs().sort_values(ascending=False).head(6).index
-            top_shap = [{"feature": f, "shap_log_price": round(float(s_vals[f]), 4)} for f in top_feats]
-
-    return {"listing": row, "top_shap_drivers": top_shap}
-
-
-@app.post("/evaluate-deal")
-def evaluate_deal(req: DealEvalRequest) -> dict[str, Any]:
-    import math
-
-    pred_log = math.log1p(req.predicted_fair_price)
-    lower = max(1.0, math.expm1(pred_log - req.conformal_q_log))
-    upper = max(1.0, math.expm1(pred_log + req.conformal_q_log))
-    verdict = tag_deal(req.listed_price, lower, upper)
-    pct_diff = ((req.listed_price - req.predicted_fair_price) / req.predicted_fair_price) * 100.0
-    return {
-        "listed_price": round(req.listed_price, 2),
-        "predicted_fair_price": round(req.predicted_fair_price, 2),
-        "fair_price_lower": round(lower, 2),
-        "fair_price_upper": round(upper, 2),
-        "pct_diff_from_fair": round(pct_diff, 2),
-        "deal_verdict": verdict,
-    }
