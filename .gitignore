@@ -1,0 +1,25 @@
+﻿# Python & caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Raw datasets & local caches (leading slash keeps src/data/ tracked!)
+/data/
+/raw_data/
+/cache/
+*.zip
+*.tar.gz
+mlruns/
+
+# Heavy raw model checkpoints (keep lightweight Parquet/JSON artifacts in models/)
+*.pt
+*.ckpt
+*.joblib
+
+# OS & IDE
+.DS_Store
+.vscode/
+.idea/

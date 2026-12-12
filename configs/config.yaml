@@ -1,0 +1,38 @@
+﻿project:
+  name: "multimodal-airbnb-pricing-engine"
+  seed: 42
+  drive_root: "/content/drive/MyDrive/multimodal-airbnb-pricing-engine"
+  local_cache: "/content/cache"
+
+data:
+  hf_dataset: "MongoDB/airbnb_embeddings"
+  min_price_usd: 15.0
+  max_price_usd: 1000.0
+  train_ratio: 0.60
+  cal_ratio: 0.20
+  test_ratio: 0.20
+  svd_image_dim: 32
+  svd_text_dim: 32
+
+baselines:
+  ridge_alpha: 10.0
+  lgbm:
+    n_estimators: 500
+    learning_rate: 0.03
+    num_leaves: 31
+    subsample: 0.8
+    colsample_bytree: 0.8
+    min_child_samples: 20
+
+multimodal_net:
+  epochs: 40
+  batch_size: 128
+  lr: 0.001
+  weight_decay: 0.0001
+  branch_dim: 64
+  dropout: 0.25
+  patience: 7
+
+conformal:
+  alphas: [0.20, 0.10]
+  primary_alpha: 0.20
