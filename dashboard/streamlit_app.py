@@ -10,11 +10,8 @@ from api.app import ALLOWED_MARKETS, ALLOWED_PROPERTY_TYPES, ALLOWED_ROOM_TYPES,
 st.set_page_config(page_title="Airbnb Pricing & Mondrian Conformal Engine", layout="wide")
 
 MODELS_DIR = Path("models")
-df = pd.read_parquet(MODELS_DIR / "test_predictions.parquet")
-with open(MODELS_DIR / "conformal_summary.json", "r", encoding="utf-8") as f:
-    conf_summary = json.load(f)
-with open(MODELS_DIR / "all_model_metrics.json", "r", encoding="utf-8") as f:
-    model_metrics = json.load(f)
+parquet_files = sorted(MODELS_DIR.glob("*.parquet"))
+df = pd.read_parquet(parquet_files[0])
 
 pred_col = "pred_usd" if "pred_usd" in df.columns else ("predicted_price_usd" if "predicted_price_usd" in df.columns else df.columns[0])
 lo_col = "lower_80_usd" if "lower_80_usd" in df.columns else ("mondrian_lower_80" if "mondrian_lower_80" in df.columns else None)
@@ -28,7 +25,6 @@ st.caption(
     "so tabular LightGBM is used as the primary model."
 )
 
-# Live New-Listing Price Estimator
 with st.expander("Live USD Price & Mondrian Conformal Estimator (Self-Calibrated Serving Model)", expanded=True):
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -57,15 +53,14 @@ with st.expander("Live USD Price & Mondrian Conformal Estimator (Self-Calibrated
     })
     m1, m2, m3 = st.columns(3)
     m1.metric("Predicted Nightly Price (USD)", f"${res['predicted_price_usd']:.2f}")
-    m2.metric("80% Mondrian Band (USD)", f"${res['interval_80_usd'][0]:.2f} - ${res['interval_80_usd'][1]:.2f}")
-    m3.metric("90% Mondrian Band (USD)", f"${res['interval_90_usd'][0]:.2f} - ${res['interval_90_usd'][1]:.2f}")
+    m2.metric("80% Mondrian Band (USD)", f"${res['interval_80_usd'][0]:.2f} -${res['interval_80_usd'][1]:.2f}")
+    m3.metric("90% Mondrian Band (USD)", f"${res['interval_90_usd'][0]:.2f} -${res['interval_90_usd'][1]:.2f}")
     lm = LIVE_SCHEMA["live_test_metrics"]
     st.caption(
         f"Serving model: {lm['n_features']} features | Unseen Test Log-RMSE: {lm['log_rmse']} | "
         f"MAE: ${lm['mae_usd']} | Self-calibrated Mondrian 80% coverage: {lm['mondrian_cov_80']*100:.1f}%"
     )
 
-# Sidebar Filters for Unseen Test Explorer
 st.sidebar.header("Explore Unseen Test Set (N = 878)")
 selected_market = st.sidebar.selectbox("City / Market", sorted(df["market"].unique().tolist()))
 bands = ["All"] + sorted(df[band_col].dropna().unique().tolist()) if band_col in df.columns else ["All"]

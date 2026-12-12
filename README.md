@@ -1,18 +1,34 @@
 ﻿# Airbnb Pricing Benchmark & Mondrian Conformal Outlier Engine
 
-[[https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions/workflows/ci.yml/badge.svg]](https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions)
-[[https://img.shields.io/badge/Streamlit-Live%20Demo-FF4B4B?logo=streamlit&logoColor=white]](https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/)
-[[https://img.shields.io/badge/License-MIT-green.svg]](LICENSE)
+<p align="left">
+  <a href="https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/">
+    <img src="https://img.shields.io/badge/Launch_Live_Dashboard-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Launch Live Dashboard" />
+  </a>
+  <a href="https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/Parth-210707/multimodal-airbnb-pricing-engine/ci.yml?style=for-the-badge&label=CI%20Tests&logo=githubactions&logoColor=white" alt="CI Tests" />
+  </a>
+  <a href="https://huggingface.co/datasets/MongoDB/airbnb_embeddings">
+    <img src="https://img.shields.io/badge/Dataset-Hugging_Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black" alt="Hugging Face Dataset" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-2EA44F?style=for-the-badge" alt="MIT License" />
+  </a>
+</p>
 
-An end-to-end pricing benchmark, uncertainty quantification, and live inference system built on the Hugging Face [`MongoDB/airbnb_embeddings`](https://huggingface.co/datasets/MongoDB/airbnb_embeddings) dataset (`5,555` raw listings across `12` global markets with tabular specs, `512`-dim CLIP image embeddings, and `1536`-dim OpenAI text embeddings).
+An end-to-end pricing benchmark, uncertainty quantification, and live inference system built on the Hugging Face `MongoDB/airbnb_embeddings` dataset (`5,555` raw listings across `12` global markets with tabular specs, `512`-dim CLIP image embeddings, and `1536`-dim OpenAI text embeddings).
 
 **Key Empirical Finding (No Overclaiming):** Under strict zero-leakage host-grouped splits (`N = 4,512` clean listings, `2,326` training rows) and FX-normalized USD pricing, adding frozen CLIP image and text embeddings does **not** yield a statistically significant improvement over well-engineered tabular LightGBM (`0.4680` Log-RMSE / `$34.38` MAE; paired 95% bootstrap CI `[-0.0147, +0.0075]` crosses zero). Notably, `multimodal_hybrid` edged out tabular LightGBM on the `cal` split (`0.4618` vs `0.4715`) but reversed rank on `test` (`0.4713` vs `0.4680`), reinforcing that the difference is sampling noise. Because of this negative multimodal finding, **`lgbm_tabular`** is selected as the primary benchmark model.
 
 ---
 
-## Live Links & Serving Architecture
+## Serving Architecture & Live Estimator
 
-- **Interactive Dashboard:** [Streamlit Cloud Live App](https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/)
+<p align="left">
+  <a href="https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/">
+    <img src="https://img.shields.io/badge/Open_Interactive_App-Try_Live_Price_Estimator-0A66C2?style=for-the-badge&logo=plotly&logoColor=white" alt="Open Interactive App" />
+  </a>
+</p>
+
 - **Live Inference API (`POST /predict`):** Powered by a pickle-free LightGBM text booster (`models/live_lgbm_model.txt`) and **its own self-calibrated Mondrian conformal quantiles** (`models/live_model_schema.json`), with strict Pydantic validation (`extra="forbid"`, HTTP `422` on unknown markets).
 
 ### Benchmark Model vs. Live Serving Model (Transparent Split)
@@ -58,7 +74,7 @@ Because live API users enter listing specs without raw host-history or exact geo
   - `multimodal_hybrid` vs `tabular_control_ensemble`: `-0.0029`, 95% CI `[-0.0127, +0.0061]` (**not significant**)
   - `tabular_control_ensemble` vs `lgbm_tabular`: `-0.0004`, 95% CI `[-0.0038, +0.0031]` (**not significant**)
 - **Cleaning Fee Ablation:** Removing `cleaning_fee_usd` raises Log-RMSE from `0.4680` to `0.4813` (`+0.0133`).
-- **Ridge Price-Space Outlier Note:** `ridge_tabular` achieves `0.4982` $R^2$ in log-space, but linear extrapolation on a few extreme listings blows up after `expm1`, causing price-space RMSE `$158.63` and $R^2 = -2.0620$.
+- **Ridge Price-Space Outlier Note:** `ridge_tabular` achieves `0.4982` R2 in log-space, but linear extrapolation on a few extreme listings blows up after `expm1`, causing price-space RMSE `$158.63` and R2 = `-2.0620`.
 
 [assets/model_ablation.png]
 
@@ -66,7 +82,7 @@ Because live API users enter listing specs without raw host-history or exact geo
 
 ## Global vs. Mondrian Conformal Prediction (`lgbm_tabular`, `models/conformal_summary.json`)
 
-A single global conformal quantile severely under-covers high-variance markets like Rio De Janeiro (`62.2%`) and Istanbul (`66.0%`). **Mondrian (per-market) finite-sample split conformal calibration** on the untouched `cal` split (`894` rows, global fallback for markets with `< 25` calibration rows) **improves the two worst-covered markets substantially, with mixed shifts elsewhere** (Montreal `81.3% -> 74.2%`, Sydney `87.7% -> 79.0%`, Barcelona flat at `72.9%`), which is expected given ~±4 pp finite-sample variance at `N ≈ 80–128` per market.
+A single global conformal quantile severely under-covers high-variance markets like Rio De Janeiro (`62.2%`) and Istanbul (`66.0%`). **Mondrian (per-market) finite-sample split conformal calibration** on the untouched `cal` split (`894` rows, global fallback for markets with `< 25` calibration rows) **improves the two worst-covered markets substantially, with mixed shifts elsewhere** (Montreal `81.3% -> 74.2%`, Sydney `87.7% -> 79.0%`, Barcelona flat at `72.9%`), consistent with ~+/-4 pp finite-sample variance at `N ≈ 80–128` per market.
 
 | Method | Target | Empirical Test Coverage | Median Width (USD) | Median Upper / Lower Ratio |
 | :--- | :---: | :---: | :---: | :---: |

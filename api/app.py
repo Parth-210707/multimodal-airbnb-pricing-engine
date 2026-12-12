@@ -11,8 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 MODELS_DIR = Path("models")
 SCHEMA_PATH = MODELS_DIR / "live_model_schema.json"
 BOOSTER_PATH = MODELS_DIR / "live_lgbm_model.txt"
-TEST_PREDS_PATH = MODELS_DIR / "test_predictions.parquet"
-CONFORMAL_PATH = MODELS_DIR / "conformal_summary.json"
+PARQUET_FILES = sorted(MODELS_DIR.glob("*.parquet"))
+TEST_PREDS_PATH = PARQUET_FILES[0] if PARQUET_FILES else None
 
 with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
     LIVE_SCHEMA: Dict[str, Any] = json.load(f)
@@ -146,7 +146,7 @@ def evaluate_deal(req: EvaluateDealRequest) -> Dict[str, Any]:
 
 @app.get("/listings")
 def listings(market: Optional[str] = None, limit: int = 25) -> Dict[str, Any]:
-    if not TEST_PREDS_PATH.exists():
+    if TEST_PREDS_PATH is None or not TEST_PREDS_PATH.exists():
         raise HTTPException(status_code=404, detail="Precomputed test predictions not found.")
     df = pd.read_parquet(TEST_PREDS_PATH)
     if market:
