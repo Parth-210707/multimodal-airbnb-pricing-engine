@@ -46,13 +46,22 @@ st.caption(
 # ==================== SIDEBAR FILTERS ====================
 st.sidebar.header("Filter Listings")
 markets = ["All Markets"] + sorted(listings["market"].unique().tolist())
-selected_market = st.sidebar.selectbox("City / Market", markets, index=markets.index("New York") if "New York" in markets else 0)
+selected_market = st.sidebar.selectbox(
+    "City / Market",
+    markets,
+    index=markets.index("New York") if "New York" in markets else 0,
+)
 
 deal_options = ["All Deals", "Underpriced Hidden Gem", "Fairly Priced", "Overpriced Listing"]
 selected_deal = st.sidebar.selectbox("AI Deal Verdict", deal_options)
 
 max_price_val = int(np.ceil(listings["price"].max()))
-budget_range = st.sidebar.slider("Listed Price Range (Local Currency)", 15, max_price_val, (15, min(500, max_price_val)))
+budget_range = st.sidebar.slider(
+    "Listed Price Range (Local Currency)",
+    15,
+    max_price_val,
+    (15, min(500, max_price_val)),
+)
 
 min_bedrooms = st.sidebar.slider("Minimum Bedrooms", 0, int(listings["bedrooms"].max()), 0)
 
@@ -87,7 +96,7 @@ color_map = {
 }
 
 zoom_level = 10 if selected_market != "All Markets" else 1.2
-fig_map = px.scatter_mapbox(
+fig_map = px.scatter_map(
     filtered,
     lat="lat",
     lon="lon",
@@ -105,9 +114,9 @@ fig_map = px.scatter_mapbox(
     },
     zoom=zoom_level,
     height=420,
+    map_style="open-street-map",
 )
 fig_map.update_layout(
-    mapbox_style="open-street-map",
     margin={"r": 0, "t": 0, "l": 0, "b": 0},
     legend_title_text="AI Deal Verdict",
 )
@@ -121,7 +130,11 @@ listing_labels = [
     f"{row['market']} | {row['name'][:45]} | Listed: {row['price']:.0f} ({row['deal_label']})"
     for _, row in filtered.iterrows()
 ]
-chosen_idx = st.selectbox("Select a listing to inspect its Photo, Fair-Price Range & SHAP Breakdown:", range(len(filtered)), format_func=lambda i: listing_labels[i])
+chosen_idx = st.selectbox(
+    "Select a listing to inspect its Photo, Fair-Price Range & SHAP Breakdown:",
+    range(len(filtered)),
+    format_func=lambda i: listing_labels[i],
+)
 row = filtered.iloc[chosen_idx]
 
 col_left, col_right = st.columns([1.05, 1.35])
@@ -173,7 +186,6 @@ with col_right:
         st.pyplot(fig_shap)
         plt.close(fig_shap)
 
-    # Learned PyTorch Cross-Modal Attention Weights
     st.caption(
         f"PyTorch Cross-Modal Attention Gate — "
         f"Text Description: {row['attn_text']*100:.1f}% | "
