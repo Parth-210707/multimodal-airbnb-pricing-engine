@@ -71,21 +71,27 @@ def test_predict_valid_payload():
 
 
 def test_predict_forbids_unknown_extra_fields():
-    payload = {
-        "market": "New York",
-        "cleaning_fee_usd": 75,
-        "num_amenities": 20,
-    }
-    r = client.post("/predict", json=payload)
+    r = client.post("/predict", json={"market": "New York", "cleaning_fee_usd": 75, "num_amenities": 20})
     assert r.status_code == 422
 
 
 def test_predict_rejects_unknown_market():
-    payload = {
-        "market": "Atlantis",
-        "cleaning_fee_usd": 75,
-    }
-    r = client.post("/predict", json=payload)
+    r = client.post("/predict", json={"market": "Atlantis", "cleaning_fee_usd": 75})
+    assert r.status_code == 422
+
+
+def test_predict_rejects_unknown_room_type():
+    r = client.post("/predict", json={"market": "New York", "room_type": "Spaceship"})
+    assert r.status_code == 422
+
+
+def test_predict_rejects_unknown_property_type():
+    r = client.post("/predict", json={"market": "New York", "property_type": "Castle XYZ"})
+    assert r.status_code == 422
+
+
+def test_listings_rejects_invalid_limit():
+    r = client.get("/listings?limit=-1")
     assert r.status_code == 422
 
 

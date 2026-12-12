@@ -29,7 +29,7 @@ An end-to-end pricing benchmark, uncertainty quantification, and live inference 
   </a>
 </p>
 
-- **Live Inference API (`POST /predict`):** Powered by a pickle-free LightGBM text booster (`models/live_lgbm_model.txt`) and **its own self-calibrated Mondrian conformal quantiles** (`models/live_model_schema.json`), with strict Pydantic validation (`extra="forbid"`, HTTP `422` on unknown markets).
+- **Live Inference API (`POST /predict`):** Powered by a pickle-free LightGBM text booster (`models/live_lgbm_model.txt`) and **its own self-calibrated Mondrian conformal quantiles** (`models/live_model_schema.json`), with strict Pydantic validation (`extra="forbid"`, HTTP `422` on unknown `market`, `room_type`, or `property_type`, and `limit` bounds `1..100` on `/listings`).
 
 ### Benchmark Model vs. Live Serving Model (Transparent Split)
 
@@ -76,7 +76,9 @@ Because live API users enter listing specs without raw host-history or exact geo
 - **Cleaning Fee Ablation:** Removing `cleaning_fee_usd` raises Log-RMSE from `0.4680` to `0.4813` (`+0.0133`).
 - **Ridge Price-Space Outlier Note:** `ridge_tabular` achieves `0.4982` R2 in log-space, but linear extrapolation on a few extreme listings blows up after `expm1`, causing price-space RMSE `$158.63` and R2 = `-2.0620`.
 
-[assets/model_ablation.png]
+<p align="center">
+  <img src="assets/model_ablation.png" alt="Model Ablation" width="90%" />
+</p>
 
 ---
 
@@ -113,8 +115,12 @@ A single global conformal quantile severely under-covers high-variance markets l
 - `Above Fair Band (High-Price Outlier)`: `91` (`10.4%`)
 - `Below Fair Band (Potential Deal / Anomaly)`: `78` (`8.9%`)
 
-[assets/conditional_coverage.png]
-[assets/conformal_coverage.png]
+<p align="center">
+  <img src="assets/conditional_coverage.png" alt="Per-Market Conditional Coverage" width="90%" />
+</p>
+<p align="center">
+  <img src="assets/conformal_coverage.png" alt="Conformal Coverage" width="90%" />
+</p>
 
 ---
 
@@ -129,7 +135,7 @@ streamlit run dashboard/streamlit_app.py
 
 ### 2. Live Price Prediction Example (`POST /predict`)
 ```bash
-curl -X POST [http://127.0.0.1:8000/predict](http://127.0.0.1:8000/predict) \
+curl -X POST http://127.0.0.1:8000/predict \
   -H "Content-Type: application/json" \
   -d '{"market":"New York","room_type":"Entire home/apt","property_type":"Apartment","accommodates":4,"bedrooms":2,"beds":2,"bathrooms":1.5,"review_score":95,"cleaning_fee_usd":75}'
 ```
@@ -147,6 +153,7 @@ pytest -q
 
 - **Small Static Snapshot:** `4,512` usable listings from a single historical snapshot (`MongoDB/airbnb_embeddings`) without seasonality, calendar availability, or dynamic demand signals.
 - **Trimmed Evaluation Range vs. Live Inputs:** Both `cal` and `test` rows are filtered using `train_fit`-derived 1%–99% per-market price bounds (`$8.46`–`$1,169.48`), so reported metrics reflect the trimmed price distribution, whereas live `/predict` requests may encounter untrimmed luxury or anomaly listings.
+- **Price-Adjacent `cleaning_fee_usd` Input in Live Serving:** Hosts typically set `cleaning_fee_usd` alongside nightly price; for brand-new listings without an established fee, live predictions are sensitive to the user's estimated value (default `$50`).
 - **Approximate Static FX Rates:** Local prices are converted to USD via fixed approximate exchange rates; historical FX fluctuations are not modeled.
 - **Wide Prediction Bands (`~2.86x` benchmark / `~3.24x` live):** Nightly rental prices have high idiosyncratic variance (interior quality, view, exact street block) not captured by tabular specs or frozen embeddings.
 - **Statistical Outliers, Not Verified Deals:** Listings flagged `Below Fair Band` or `Above Fair Band` are residual tail outliers (including hostel dorms, data anomalies, and specialty rentals), not booking-validated bargains.

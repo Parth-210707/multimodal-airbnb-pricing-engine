@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MODELS_DIR = Path("models")
@@ -24,8 +24,8 @@ ALLOWED_PROPERTY_TYPES: List[str] = LIVE_SCHEMA.get("allowed_property_types", []
 
 app = FastAPI(
     title="Airbnb Pricing Benchmark & Mondrian Conformal API",
-    version="2.1.0",
-    description="Live USD price prediction with self-calibrated Mondrian conformal intervals.",
+    version="2.2.0",
+    description="Live USD price prediction with self-calibrated Mondrian conformal intervals and strict schema validation.",
 )
 
 
@@ -46,7 +46,21 @@ class PredictRequest(BaseModel):
     @classmethod
     def validate_market(cls, v: str) -> str:
         if v not in ALLOWED_MARKETS:
-            raise ValueError(f"Unsupported market '{v}'. Allowed markets: {ALLOWED_MARKETS}")
+            raise ValueError(f"Unsupported market '{v}'. Allowed: {ALLOWED_MARKETS}")
+        return v
+
+    @field_validator("room_type")
+    @classmethod
+    def validate_room_type(cls, v: str) -> str:
+        if ALLOWED_ROOM_TYPES and v not in ALLOWED_ROOM_TYPES:
+            raise ValueError(f"Unsupported room_type '{v}'. Allowed: {ALLOWED_ROOM_TYPES}")
+        return v
+
+    @field_validator("property_type")
+    @classmethod
+    def validate_property_type(cls, v: str) -> str:
+        if ALLOWED_PROPERTY_TYPES and v not in ALLOWED_PROPERTY_TYPES:
+            raise ValueError(f"Unsupported property_type '{v}'. Allowed: {ALLOWED_PROPERTY_TYPES}")
         return v
 
 
@@ -61,7 +75,7 @@ class EvaluateDealRequest(BaseModel):
     @classmethod
     def validate_market(cls, v: str) -> str:
         if v not in ALLOWED_MARKETS:
-            raise ValueError(f"Unsupported market '{v}'. Allowed markets: {ALLOWED_MARKETS}")
+            raise ValueError(f"Unsupported market '{v}'. Allowed: {ALLOWED_MARKETS}")
         return v
 
 
@@ -113,7 +127,11 @@ def health() -> Dict[str, Any]:
 
 @app.get("/markets")
 def markets() -> Dict[str, Any]:
-    return {"markets": ALLOWED_MARKETS}
+    return {
+        "markets": ALLOWED_MARKETS,
+        "room_types": ALLOWED_ROOM_TYPES,
+        "property_types": ALLOWED_PROPERTY_TYPES,
+    }
 
 
 @app.post("/predict")
@@ -145,7 +163,7 @@ def evaluate_deal(req: EvaluateDealRequest) -> Dict[str, Any]:
 
 
 @app.get("/listings")
-def listings(market: Optional[str] = None, limit: int = 25) -> Dict[str, Any]:
+def listings(market: Optional[str] = None, limit: int = Query(default=25, ge=1, le=100)) -> Dict[str, Any]:
     if TEST_PREDS_PATH is None or not TEST_PREDS_PATH.exists():
         raise HTTPException(status_code=404, detail="Precomputed test predictions not found.")
     df = pd.read_parquet(TEST_PREDS_PATH)
@@ -153,4 +171,4 @@ def listings(market: Optional[str] = None, limit: int = 25) -> Dict[str, Any]:
         if market not in ALLOWED_MARKETS:
             raise HTTPException(status_code=422, detail=f"Unsupported market '{market}'.")
         df = df[df["market"] == market]
-    return {"count": int(len(df)), "items": df.head(min(limit, 100)).to_dict(orient="records")}
+    return {"count": int(len(df)), "items": df.head(limit).to_dict(orient="records")}
