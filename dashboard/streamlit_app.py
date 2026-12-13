@@ -1,15 +1,17 @@
 import json
+import sys
 from pathlib import Path
 
-import sys
-ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from src.models.serving import load_serving_artifacts, predict_live_price
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.models.serving import load_serving_artifacts, predict_live_price
 
 st.set_page_config(page_title="Airbnb Pricing & Mondrian Conformal Engine", layout="wide")
 
@@ -18,7 +20,7 @@ ASSETS_DIR = ROOT / "assets"
 
 
 @st.cache_resource
-def load_live_model():
+def get_serving_artifacts():
     return load_serving_artifacts(MODELS_DIR)
 
 
@@ -36,7 +38,7 @@ def load_artifacts():
     return df, shap_df, metrics, conformal
 
 
-LIVE_SCHEMA, LIVE_BOOSTER = load_live_model()
+LIVE_SCHEMA, LIVE_BOOSTER = get_serving_artifacts()
 df, SHAP_DF, ALL_METRICS, CONF_SUMMARY = load_artifacts()
 
 ALLOWED_MARKETS = LIVE_SCHEMA["allowed_markets"]
@@ -48,40 +50,8 @@ lo_col = "lower_80_usd"
 hi_col = "upper_80_usd"
 band_col = "band_status"
 
-# Exact JSON-driven headline KPIs
 BENCH_MAE = ALL_METRICS["models"]["lgbm_tabular"]["test"]["mae_usd"]
 BENCH_COV80 = CONF_SUMMARY["mondrian_coverage"]["80%"]["empirical_coverage"]
-
-
-def predict_live_price(payload: dict) -> dict:
-    num_cols = LIVE_SCHEMA["numeric_features"]
-    cat_cols = LIVE_SCHEMA["categorical_features"]
-    medians = LIVE_SCHEMA["medians"]
-    categories = LIVE_SCHEMA["categories"]
-    feature_names = LIVE_SCHEMA["feature_names"]
-
-    row = {}
-    for c in num_cols:
-        val = payload.get(c, medians[c])
-        row[c] = float(medians[c] if val is None else val)
-    for c in cat_cols:
-        val = str(payload.get(c, "Other"))
-        for cat in categories[c]:
-            row[f"{c}__{cat}"] = 1.0 if val == cat else 0.0
-
-    X = pd.DataFrame([[row[col] for col in feature_names]], columns=feature_names)
-    pred_log = float(LIVE_BOOSTER.predict(X)[0])
-    pred_usd = float(np.expm1(pred_log))
-
-    market = str(payload["market"])
-    q80 = float(LIVE_SCHEMA["mondrian_q_80"].get(market, LIVE_SCHEMA["global_q_80"]))
-    q90 = float(LIVE_SCHEMA["mondrian_q_90"].get(market, LIVE_SCHEMA["global_q_90"]))
-    return {
-        "predicted_price_usd": round(pred_usd, 2),
-        "interval_80_usd": [round(float(np.expm1(pred_log - q80)), 2), round(float(np.expm1(pred_log + q80)), 2)],
-        "interval_90_usd": [round(float(np.expm1(pred_log - q90)), 2), round(float(np.expm1(pred_log + q90)), 2)],
-    }
-
 
 # --- Clean Left Sidebar ---
 st.sidebar.header("Filter Listings")
@@ -123,7 +93,7 @@ k3.metric("Mondrian 80% Coverage", f"{BENCH_COV80*100:.1f}%")
 k4.metric("Best Test MAE (USD)", f"${BENCH_MAE:.2f}")
 
 # --- Interactive Map ---
-st.subheader(f"Interactive Listing Map — {selected_market}")
+st.subheader(f"Interactive Listing Map ? {selected_market}")
 if len(sub) > 0:
     color_map = {
         "Below Fair Band (Potential Deal / Anomaly)": "#00C896",
@@ -148,7 +118,7 @@ if len(sub) > 0:
 else:
     st.info("No listings match the current filters.")
 
-# --- Listing X-Ray (Photo + Fair Band + Top-10 Grouped SHAP Chart) ---
+# --- Listing X-Ray (Photo + Fair Band + Top-10 Grouped SHAP Chart from lgbm_tabular) ---
 if len(sub) > 0:
     st.subheader("Listing X-Ray & Grouped SHAP Drivers")
     listing_names = sub["name"].fillna("Unnamed Listing").astype(str).tolist()
@@ -164,7 +134,7 @@ if len(sub) > 0:
         else:
             st.info("No listing photo URL available.")
     with x2:
-        st.markdown(f"**{listing_names[chosen_idx]}** — `{row.get('room_type', 'N/A')}` | `{row.get('bedrooms', 'N/A')}` bd")
+        st.markdown(f"**{listing_names[chosen_idx]}** ? `{row.get('room_type', 'N/A')}` | `{row.get('bedrooms', 'N/A')}` bd")
         xm1, xm2, xm3 = st.columns(3)
         xm1.metric("Listed Price (USD)", f"${float(row['price_usd']):.2f}")
         xm2.metric("Predicted Fair Price", f"${float(row[pred_col]):.2f}")
@@ -246,7 +216,7 @@ with st.expander("Live USD Price & Mondrian Band Estimator (Self-Calibrated Serv
 
 # --- Rich Benchmark, Bootstrap & Per-Market Conformal Drawer ---
 with st.expander("10-Model Benchmark, Bootstrap CIs & Per-Market Coverage", expanded=False):
-    t1, t2, t3 = st.tabs(["10-Model Ablation (Unseen Test)", "Paired 95% Bootstrap CIs", "Per-Market Coverage & Charts"])
+    t1, t2, t3 = st.tabs(["Model Ablation (Unseen Test)", "Paired 95% Bootstrap CIs", "Per-Market Coverage & Charts"])
     with t1:
         ablation_rows = [
             {"model": model_name, **splits["test"]}
