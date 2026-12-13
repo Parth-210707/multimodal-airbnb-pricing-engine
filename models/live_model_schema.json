@@ -171,46 +171,46 @@
   ],
   "conformal_calibration_source": "live_lgbm_serving_cal_residuals",
   "min_cal_n_for_mondrian": 25,
-  "global_q_80": 0.584931,
-  "global_q_90": 0.760503,
+  "global_q_80": 0.587722,
+  "global_q_90": 0.762908,
   "mondrian_q_80": {
-    "Barcelona": 0.566806,
-    "Hong Kong": 0.620957,
-    "Istanbul": 0.721464,
-    "Maui": 0.584931,
-    "Montreal": 0.514376,
-    "New York": 0.609346,
-    "Oahu": 0.553051,
-    "Other": 0.584931,
-    "Porto": 0.520504,
-    "Rio De Janeiro": 0.991337,
-    "Sydney": 0.514775,
-    "The Big Island": 0.584931
+    "Barcelona": 0.57117,
+    "Hong Kong": 0.592499,
+    "Istanbul": 0.746353,
+    "Maui": 0.587722,
+    "Montreal": 0.526685,
+    "New York": 0.595274,
+    "Oahu": 0.536414,
+    "Other": 0.587722,
+    "Porto": 0.456805,
+    "Rio De Janeiro": 0.935531,
+    "Sydney": 0.488169,
+    "The Big Island": 0.587722
   },
   "mondrian_q_90": {
-    "Barcelona": 0.760503,
-    "Hong Kong": 0.746059,
-    "Istanbul": 1.121971,
-    "Maui": 0.760503,
-    "Montreal": 0.67544,
-    "New York": 0.776105,
-    "Oahu": 0.683571,
-    "Other": 0.760503,
-    "Porto": 0.613449,
-    "Rio De Janeiro": 1.186485,
-    "Sydney": 0.639718,
-    "The Big Island": 0.760503
+    "Barcelona": 0.739538,
+    "Hong Kong": 0.713468,
+    "Istanbul": 1.084455,
+    "Maui": 0.762908,
+    "Montreal": 0.673235,
+    "New York": 0.750883,
+    "Oahu": 0.669454,
+    "Other": 0.762908,
+    "Porto": 0.60465,
+    "Rio De Janeiro": 1.218612,
+    "Sydney": 0.650994,
+    "The Big Island": 0.762908
   },
   "live_test_metrics": {
     "n_features": 48,
-    "log_rmse": 0.5024,
-    "rmse_usd": 66.74,
-    "mae_usd": 36.57,
-    "r2_log": 0.5633,
-    "global_cov_80": 0.7995,
-    "mondrian_cov_80": 0.8257,
+    "log_rmse": 0.4988,
+    "rmse_usd": 65.65,
+    "mae_usd": 36.41,
+    "r2_log": 0.5696,
+    "global_cov_80": 0.8098,
+    "mondrian_cov_80": 0.8212,
     "mondrian_cov_90": 0.9123,
-    "median_upper_lower_ratio_80": 3.24,
+    "median_upper_lower_ratio_80": 3.26,
     "per_market_80": {
       "Barcelona": {
         "n_test": 96,
@@ -218,19 +218,19 @@
       },
       "Hong Kong": {
         "n_test": 95,
-        "mondrian_cov_80": 0.8947
+        "mondrian_cov_80": 0.8632
       },
       "Istanbul": {
         "n_test": 106,
-        "mondrian_cov_80": 0.7547
+        "mondrian_cov_80": 0.783
       },
       "Maui": {
         "n_test": 16,
-        "mondrian_cov_80": 0.8125
+        "mondrian_cov_80": 0.875
       },
       "Montreal": {
         "n_test": 128,
-        "mondrian_cov_80": 0.7812
+        "mondrian_cov_80": 0.8125
       },
       "New York": {
         "n_test": 97,
@@ -238,7 +238,7 @@
       },
       "Oahu": {
         "n_test": 29,
-        "mondrian_cov_80": 0.7241
+        "mondrian_cov_80": 0.7586
       },
       "Other": {
         "n_test": 8,
@@ -246,19 +246,19 @@
       },
       "Porto": {
         "n_test": 91,
-        "mondrian_cov_80": 0.8462
+        "mondrian_cov_80": 0.7912
       },
       "Rio De Janeiro": {
         "n_test": 111,
-        "mondrian_cov_80": 0.8649
+        "mondrian_cov_80": 0.8378
       },
       "Sydney": {
         "n_test": 81,
-        "mondrian_cov_80": 0.8642
+        "mondrian_cov_80": 0.8519
       },
       "The Big Island": {
         "n_test": 20,
-        "mondrian_cov_80": 0.95
+        "mondrian_cov_80": 0.9
       }
     }
   }

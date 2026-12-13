@@ -5,66 +5,66 @@
   "global_coverage": {
     "80%": {
       "target_coverage": 0.8,
-      "empirical_coverage": 0.7802,
-      "conformal_q_log": 0.5299,
-      "median_width_usd": 79.04,
-      "median_upper_lower_ratio": 2.93
+      "empirical_coverage": 0.7847,
+      "conformal_q_log": 0.5182,
+      "median_width_usd": 78.54,
+      "median_upper_lower_ratio": 2.86
     },
     "90%": {
       "target_coverage": 0.9,
-      "empirical_coverage": 0.8975,
-      "conformal_q_log": 0.7453,
-      "median_width_usd": 116.24,
-      "median_upper_lower_ratio": 4.54
+      "empirical_coverage": 0.8884,
+      "conformal_q_log": 0.7321,
+      "median_width_usd": 115.88,
+      "median_upper_lower_ratio": 4.42
     }
   },
   "mondrian_coverage": {
     "80%": {
       "target_coverage": 0.8,
-      "empirical_coverage": 0.8075,
-      "median_width_usd": 79.72,
-      "median_upper_lower_ratio": 2.86
+      "empirical_coverage": 0.8132,
+      "median_width_usd": 79.87,
+      "median_upper_lower_ratio": 2.84
     },
     "90%": {
       "target_coverage": 0.9,
-      "empirical_coverage": 0.9203,
-      "median_width_usd": 118.91,
-      "median_upper_lower_ratio": 4.23
+      "empirical_coverage": 0.9134,
+      "median_width_usd": 115.74,
+      "median_upper_lower_ratio": 3.99
     }
   },
   "mondrian_quantiles": {
     "80%": {
-      "global_fallback": 0.5299,
+      "global_fallback": 0.5182,
       "by_market": {
-        "Barcelona": 0.5249,
-        "Hong Kong": 0.5001,
-        "Istanbul": 0.6967,
-        "Maui": 0.5299,
-        "Montreal": 0.4583,
-        "New York": 0.5223,
-        "Oahu": 0.484,
-        "Other": 0.5299,
-        "Porto": 0.4796,
-        "Rio De Janeiro": 0.8577,
-        "Sydney": 0.4576,
-        "The Big Island": 0.5299
+        "Barcelona": 0.5051,
+        "Hong Kong": 0.5257,
+        "Istanbul": 0.7673,
+        "Maui": 0.5182,
+        "Montreal": 0.4832,
+        "New York": 0.5214,
+        "Oahu": 0.4512,
+        "Other": 0.5182,
+        "Porto": 0.4326,
+        "Rio De Janeiro": 0.823,
+        "Sydney": 0.4162,
+        "The Big Island": 0.5182
       }
     },
     "90%": {
-      "global_fallback": 0.7453,
+      "global_fallback": 0.7321,
       "by_market": {
-        "Barcelona": 0.7169,
-        "Hong Kong": 0.7127,
-        "Istanbul": 1.1681,
-        "Maui": 0.7453,
-        "Montreal": 0.6232,
-        "New York": 0.6978,
-        "Oahu": 0.7701,
-        "Other": 0.7453,
-        "Porto": 0.6417,
-        "Rio De Janeiro": 1.1058,
-        "Sydney": 0.6723,
-        "The Big Island": 0.7453
+        "Barcelona": 0.7077,
+        "Hong Kong": 0.6779,
+        "Istanbul": 1.1344,
+        "Maui": 0.7321,
+        "Montreal": 0.6628,
+        "New York": 0.639,
+        "Oahu": 0.6891,
+        "Other": 0.7321,
+        "Porto": 0.5614,
+        "Rio De Janeiro": 1.0706,
+        "Sydney": 0.6814,
+        "The Big Island": 0.7321
       }
     }
   },
@@ -72,68 +72,68 @@
     {
       "market": "Montreal",
       "n_test": 128,
-      "global_cov_80": 0.8125,
-      "mondrian_cov_80": 0.7422
+      "global_cov_80": 0.8281,
+      "mondrian_cov_80": 0.8047
     },
     {
       "market": "Rio De Janeiro",
       "n_test": 111,
-      "global_cov_80": 0.6216,
-      "mondrian_cov_80": 0.8559
+      "global_cov_80": 0.6126,
+      "mondrian_cov_80": 0.8108
     },
     {
       "market": "Istanbul",
       "n_test": 106,
-      "global_cov_80": 0.6604,
-      "mondrian_cov_80": 0.8113
+      "global_cov_80": 0.6698,
+      "mondrian_cov_80": 0.8679
     },
     {
       "market": "New York",
       "n_test": 97,
-      "global_cov_80": 0.8969,
-      "mondrian_cov_80": 0.8969
+      "global_cov_80": 0.9072,
+      "mondrian_cov_80": 0.9175
     },
     {
       "market": "Barcelona",
       "n_test": 96,
-      "global_cov_80": 0.7292,
-      "mondrian_cov_80": 0.7292
+      "global_cov_80": 0.7396,
+      "mondrian_cov_80": 0.7396
     },
     {
       "market": "Hong Kong",
       "n_test": 95,
-      "global_cov_80": 0.8,
+      "global_cov_80": 0.7895,
       "mondrian_cov_80": 0.7895
     },
     {
       "market": "Porto",
       "n_test": 91,
       "global_cov_80": 0.8791,
-      "mondrian_cov_80": 0.8681
+      "mondrian_cov_80": 0.8132
     },
     {
       "market": "Sydney",
       "n_test": 81,
-      "global_cov_80": 0.8765,
-      "mondrian_cov_80": 0.7901
+      "global_cov_80": 0.8642,
+      "mondrian_cov_80": 0.7778
     },
     {
       "market": "Oahu",
       "n_test": 29,
-      "global_cov_80": 0.7241,
-      "mondrian_cov_80": 0.7241
+      "global_cov_80": 0.7931,
+      "mondrian_cov_80": 0.6897
     },
     {
       "market": "The Big Island",
       "n_test": 20,
-      "global_cov_80": 0.85,
-      "mondrian_cov_80": 0.85
+      "global_cov_80": 0.8,
+      "mondrian_cov_80": 0.8
     },
     {
       "market": "Maui",
       "n_test": 16,
-      "global_cov_80": 0.75,
-      "mondrian_cov_80": 0.75
+      "global_cov_80": 0.8125,
+      "mondrian_cov_80": 0.8125
     },
     {
       "market": "Other",
@@ -143,8 +143,8 @@
     }
   ],
   "band_status_counts": {
-    "Within Fair Band": 709,
-    "Above Fair Band (High-Price Outlier)": 91,
-    "Below Fair Band (Potential Deal / Anomaly)": 78
+    "Within Fair Band": 714,
+    "Above Fair Band (High-Price Outlier)": 89,
+    "Below Fair Band (Potential Deal / Anomaly)": 75
   }
 }
