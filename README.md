@@ -1,60 +1,38 @@
-﻿# Airbnb Pricing Benchmark & Mondrian Conformal Outlier Engine
+﻿# Airbnb Pricing Benchmark & Mondrian Conformal Engine
 
 <p align="left">
   <a href="https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/">
-    <img src="https://img.shields.io/badge/Launch_Live_Dashboard-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Launch Live Dashboard" />
+    <img src="https://img.shields.io/badge/Live_Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Live Demo" />
   </a>
   <a href="https://github.com/Parth-210707/multimodal-airbnb-pricing-engine/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/Parth-210707/multimodal-airbnb-pricing-engine/ci.yml?style=for-the-badge&label=CI%20Tests&logo=githubactions&logoColor=white" alt="CI Tests" />
   </a>
   <a href="https://huggingface.co/datasets/MongoDB/airbnb_embeddings">
-    <img src="https://img.shields.io/badge/Dataset-Hugging_Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black" alt="Hugging Face Dataset" />
+    <img src="https://img.shields.io/badge/Dataset-Hugging_Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black" alt="Dataset" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-2EA44F?style=for-the-badge" alt="MIT License" />
   </a>
 </p>
 
-An end-to-end pricing benchmark, uncertainty quantification, and live inference system built on the Hugging Face `MongoDB/airbnb_embeddings` dataset (`5,555` raw listings across `12` global markets with tabular specs, `512`-dim CLIP image embeddings, and `1536`-dim OpenAI text embeddings).
+I built this project to test a straightforward question on the [`MongoDB/airbnb_embeddings`](https://huggingface.co/datasets/MongoDB/airbnb_embeddings) dataset (`5,555` raw listings across `12` global markets): **do frozen CLIP image embeddings (`512`-dim) and OpenAI text embeddings (`1536`-dim) actually improve Airbnb nightly price predictions over tabular features once data leakage and currency mismatches are fixed?**
 
-**Key Empirical Finding (No Overclaiming):** Under strict zero-leakage host-grouped splits (`N = 4,512` clean listings, `2,326` training rows) and FX-normalized USD pricing, adding frozen CLIP image and text embeddings does **not** yield a statistically significant improvement over well-engineered tabular LightGBM (`0.4680` Log-RMSE / `$34.38` MAE; paired 95% bootstrap CI `[-0.0147, +0.0075]` crosses zero). Notably, `multimodal_hybrid` edged out tabular LightGBM on the `cal` split (`0.4618` vs `0.4715`) but reversed rank on `test` (`0.4713` vs `0.4680`), reinforcing that the difference is sampling noise. Because of this negative multimodal finding, **`lgbm_tabular`** is selected as the primary benchmark model.
+**Short answer: no.** After grouping splits strictly by host, normalizing local currencies to USD, and checking paired 95% bootstrap confidence intervals on the unseen test split (`N = 878`), tabular LightGBM (`0.4680` Log-RMSE, `$34.38` MAE) matched or beat every multimodal variant (`multimodal_hybrid` vs `lgbm_tabular` delta `-0.0033`, 95% CI `[-0.0147, +0.0075]`). Multimodal hybrid actually led slightly on the `cal` split (`0.4618` vs `0.4715`) before flipping on `test` (`0.4713` vs `0.4680`), which further points to sampling noise at this dataset size (`2,326` training rows). Because of that, `lgbm_tabular` is the selected benchmark model, paired with per-market Mondrian conformal prediction intervals and a standalone live FastAPI/Streamlit serving stack.
 
----
+## Data Setup & Zero-Leakage Split
 
-## Serving Architecture & Live Estimator
+Raw prices in the dataset are stored in each city's local currency (HKD, TRY, BRL, CAD, AUD, EUR, USD). Filtering them on a single numeric cap truncates markets unevenly, so I first converted prices to approximate USD using explicit static FX rates (`$8.46` to `$1,169.48`, median `$72.80`) before applying per-market 1%–99% bounds.
 
-<p align="left">
-  <a href="https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/">
-    <img src="https://img.shields.io/badge/Open_Interactive_App-Try_Live_Price_Estimator-0A66C2?style=for-the-badge&logo=plotly&logoColor=white" alt="Open Interactive App" />
-  </a>
-</p>
+To prevent the model from memorizing host pricing habits, the `4,512` clean listings (`4,240` unique hosts, verified zero host overlap) are split by `host_id` **before** any statistics are computed:
 
-- **Live Inference API (`POST /predict`):** Powered by a pickle-free LightGBM text booster (`models/live_lgbm_model.txt`) and **its own self-calibrated Mondrian conformal quantiles** (`models/live_model_schema.json`), with strict Pydantic validation (`extra="forbid"`, HTTP `422` on unknown `market`, `room_type`, or `property_type`, and `limit` bounds `1..100` on `/listings`).
+- `train_fit` (`2,326` rows): market collapse, 1%–99% per-market price bounds, median imputation, city center distances, SVD, and model fitting.
+- `train_val` (`414` rows): LightGBM early stopping, PyTorch early stopping, and ensemble blend weights.
+- `cal` (`894` rows): completely untouched during preprocessing and training; used only for finite-sample split conformal calibration.
+- `test` (`878` rows): final unseen evaluation.
 
-### Benchmark Model vs. Live Serving Model (Transparent Split)
+## Model Comparison (`N = 878`, USD)
 
-Because live API users enter listing specs without raw host-history or exact geo-coordinate features, `/predict` serves a dedicated 48-feature `live_lgbm_serving` model (`accommodates`, `bedrooms`, `beds`, `bathrooms`, `review_score`, `cleaning_fee_usd`, plus one-hot `market`, `room_type`, `property_type`) whose Mondrian quantiles are calibrated strictly on **its own** untouched `cal` split (`N = 894`) residuals:
-
-| Model Role | Features | Test Log-RMSE | Test MAE (USD) | Global 80% Cov | Mondrian 80% Cov | Median 80% Upper/Lower Ratio |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`lgbm_tabular` (Full Benchmark)** | Full tabular (incl. geo & host) | **0.4680** | **$34.38** | 78.02% | 80.75% | 2.86x |
-| **`live_lgbm_serving` (`POST /predict`)** | 48 user-input features | **0.5024** | **$36.57** | **79.95%** | **82.57%** | 3.24x |
-
----
-
-## Leakage-Free Experimental Design
-
-1. **Host-Grouped 4-Way Split Before Any Statistics:** Listings are grouped strictly by `host_id` (`4,240` unique hosts; `zero_host_leakage_verified = true`) into:
-   - `train_fit` (`2,326` rows) — market collapse, 1%–99% per-market outlier bounds, median imputation, city centers, SVD, and model training
-   - `train_val` (`414` rows) — LightGBM early stopping, PyTorch early stopping, and ensemble blend tuning
-   - `cal` (`894` rows) — **100% untouched** during preprocessing, training, and tuning; reserved exclusively for finite-sample conformal calibration
-   - `test` (`878` rows) — final unseen evaluation
-2. **USD Currency Normalization:** Raw local-currency prices across markets (HKD, TRY, BRL, CAD, AUD, EUR, USD) are converted to approximate USD (`price_usd`) using explicit static FX rates before per-market percentile filtering (`$8.46`–`$1,169.48`, median `$72.80`), avoiding uneven local-currency truncation.
-3. **Control & Feature Ablations:** Includes a **Tabular-Only PyTorch MLP + LightGBM Control Ensemble** (to separate ensembling gains from modality gains) and a **`cleaning_fee_usd` ablation** to quantify reliance on price-adjacent host fees.
-
----
-
-## 10-Model Unseen Test Benchmark (`N = 878`, USD)
+To separate ensembling gains from modality gains, I included a tabular-only PyTorch MLP + LightGBM control ensemble (`tabular_control_ensemble`), along with an ablation dropping `cleaning_fee_usd` to check how much the model relies on host-set fees.
 
 | Model | Log-RMSE | RMSE (USD) | MAE (USD) | R2 (Log) | R2 (Price) | MAPE (%) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -69,22 +47,20 @@ Because live API users enter listing specs without raw host-history or exact geo
 | `pytorch_multimodal_net` | 0.5233 | 70.20 | 40.06 | 0.5262 | 0.4004 | 48.93 |
 | `ridge_tabular` | 0.5385 | 158.63 | 42.75 | 0.4982 | -2.0620 | 54.59 |
 
-- **Paired 95% Bootstrap CIs (`n_boot = 1,000`, Log-RMSE Improvement):**
-  - `multimodal_hybrid` vs `lgbm_tabular`: `-0.0033`, 95% CI `[-0.0147, +0.0075]` (**not significant**)
-  - `multimodal_hybrid` vs `tabular_control_ensemble`: `-0.0029`, 95% CI `[-0.0127, +0.0061]` (**not significant**)
-  - `tabular_control_ensemble` vs `lgbm_tabular`: `-0.0004`, 95% CI `[-0.0038, +0.0031]` (**not significant**)
-- **Cleaning Fee Ablation:** Removing `cleaning_fee_usd` raises Log-RMSE from `0.4680` to `0.4813` (`+0.0133`).
-- **Ridge Price-Space Outlier Note:** `ridge_tabular` achieves `0.4982` R2 in log-space, but linear extrapolation on a few extreme listings blows up after `expm1`, causing price-space RMSE `$158.63` and R2 = `-2.0620`.
+Paired 95% bootstrap CIs (`1,000` resamples, Log-RMSE improvement):
+- `multimodal_hybrid` vs `lgbm_tabular`: `-0.0033`, 95% CI `[-0.0147, +0.0075]` (not significant)
+- `multimodal_hybrid` vs `tabular_control_ensemble`: `-0.0029`, 95% CI `[-0.0127, +0.0061]` (not significant)
+- `tabular_control_ensemble` vs `lgbm_tabular`: `-0.0004`, 95% CI `[-0.0038, +0.0031]` (not significant)
+
+Two quick notes from the table: dropping `cleaning_fee_usd` bumps Log-RMSE by `+0.0133` (helpful signal, not a crutch), and `ridge_tabular`'s negative price-space R2 (`-2.0620`) comes from linear log-space extrapolation blowing up on a few extreme listings after `expm1`.
 
 <p align="center">
   <img src="assets/model_ablation.png" alt="Model Ablation" width="90%" />
 </p>
 
----
+## Global vs. Mondrian Conformal Prediction
 
-## Global vs. Mondrian Conformal Prediction (`lgbm_tabular`, `models/conformal_summary.json`)
-
-A single global conformal quantile severely under-covers high-variance markets like Rio De Janeiro (`62.2%`) and Istanbul (`66.0%`). **Mondrian (per-market) finite-sample split conformal calibration** on the untouched `cal` split (`894` rows, global fallback for markets with `< 25` calibration rows) **improves the two worst-covered markets substantially, with mixed shifts elsewhere** (Montreal `81.3% -> 74.2%`, Sydney `87.7% -> 79.0%`, Barcelona flat at `72.9%`), consistent with ~+/-4 pp finite-sample variance at `N ≈ 80–128` per market.
+A single global conformal quantile under-covered high-variance markets badly: Rio De Janeiro sat at `62.2%` and Istanbul at `66.0%` on an 80% target. Calibrating per-market **Mondrian quantiles** on the untouched `cal` split (`models/conformal_summary.json`, falling back to the global quantile when a market has `< 25` calibration rows) fixed the two worst markets, with mixed shifts elsewhere (Montreal `81.3% -> 74.2%`, Sydney `87.7% -> 79.0%`, Barcelona flat at `72.9%`), which is expected given roughly +/-4 pp finite-sample noise at `N ≈ 80–128` per market.
 
 | Method | Target | Empirical Test Coverage | Median Width (USD) | Median Upper / Lower Ratio |
 | :--- | :---: | :---: | :---: | :---: |
@@ -92,8 +68,6 @@ A single global conformal quantile severely under-covers high-variance markets l
 | **Mondrian Conformal** | **80%** | **80.75%** | **$79.72** | **2.86x** |
 | Global Conformal | 90% | 89.75% | $116.24 | 4.54x |
 | **Mondrian Conformal** | **90%** | **92.03%** | **$118.91** | **4.23x** |
-
-### Per-Market 80% Conditional Coverage (Unseen Test, `N = 878`)
 
 | Market | Test N | Global 80% Cov | Mondrian 80% Cov |
 | :--- | :---: | :---: | :---: |
@@ -110,10 +84,7 @@ A single global conformal quantile severely under-covers high-variance markets l
 | Maui | 16 | 75.00% | 75.00% |
 | Other | 8 | 100.00% | 100.00% |
 
-**Price-Band Outlier Counts (80% Mondrian Band, `N = 878`):**
-- `Within Fair Band`: `709` (`80.8%`)
-- `Above Fair Band (High-Price Outlier)`: `91` (`10.4%`)
-- `Below Fair Band (Potential Deal / Anomaly)`: `78` (`8.9%`)
+Across the `878` unseen test listings (80% Mondrian band): `709` (`80.8%`) fall `Within Fair Band`, `91` (`10.4%`) are `Above Fair Band (High-Price Outlier)`, and `78` (`8.9%`) are `Below Fair Band (Potential Deal / Anomaly)`.
 
 <p align="center">
   <img src="assets/conditional_coverage.png" alt="Per-Market Conditional Coverage" width="90%" />
@@ -122,39 +93,48 @@ A single global conformal quantile severely under-covers high-variance markets l
   <img src="assets/conformal_coverage.png" alt="Conformal Coverage" width="90%" />
 </p>
 
----
+## Live Serving Model (`POST /predict`)
 
-## Quickstart
+Real users entering a new listing do not have historical host stats or exact lat/lon coordinates handy, so the API and dashboard estimator serve a dedicated 48-feature pickle-free LightGBM booster (`models/live_lgbm_model.txt`) trained on user-supplied specs (`accommodates`, `bedrooms`, `beds`, `bathrooms`, `review_score`, `cleaning_fee_usd`, plus one-hot `market`, `room_type`, `property_type`). Its Mondrian quantiles (`models/live_model_schema.json`) are calibrated on **its own** `cal` residuals so the serving model and its intervals always match.
 
-### 1. Run Serving Stack (API + Dashboard)
+| Model | Features | Test Log-RMSE | Test MAE (USD) | Global 80% Cov | Mondrian 80% Cov | Median 80% Ratio |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `lgbm_tabular` (Benchmark) | Full tabular (incl. geo & host) | 0.4680 | $34.38 | 78.02% | 80.75% | 2.86x |
+| `live_lgbm_serving` (`/predict`) | 48 user-input features | 0.5024 | $36.57 | 79.95% | 82.57% | 3.24x |
+
+The FastAPI layer enforces `extra="forbid"` and returns HTTP `422` for unknown `market`, `room_type`, `property_type`, extra fields, or out-of-range `/listings?limit=` values.
+
+## Running Locally
+
 ```bash
+# 1. Start API and Streamlit dashboard
 pip install -r requirements.txt
 uvicorn api.app:app --reload
 streamlit run dashboard/streamlit_app.py
 ```
 
-### 2. Live Price Prediction Example (`POST /predict`)
+Test live inference:
+
 ```bash
 curl -X POST http://127.0.0.1:8000/predict \
   -H "Content-Type: application/json" \
   -d '{"market":"New York","room_type":"Entire home/apt","property_type":"Apartment","accommodates":4,"bedrooms":2,"beds":2,"bathrooms":1.5,"review_score":95,"cleaning_fee_usd":75}'
 ```
 
-### 3. Reproduce Full Training Pipeline & Tests
+Reproduce the full training pipeline and test suite:
+
 ```bash
 pip install -r requirements.txt -r requirements-train.txt
 python run_all.py
 pytest -q
 ```
 
----
+## Limitations
 
-## Limitations & Honest Caveats
-
-- **Small Static Snapshot:** `4,512` usable listings from a single historical snapshot (`MongoDB/airbnb_embeddings`) without seasonality, calendar availability, or dynamic demand signals.
-- **Trimmed Evaluation Range vs. Live Inputs:** Both `cal` and `test` rows are filtered using `train_fit`-derived 1%–99% per-market price bounds (`$8.46`–`$1,169.48`), so reported metrics reflect the trimmed price distribution, whereas live `/predict` requests may encounter untrimmed luxury or anomaly listings.
-- **Price-Adjacent `cleaning_fee_usd` Input in Live Serving:** Hosts typically set `cleaning_fee_usd` alongside nightly price; for brand-new listings without an established fee, live predictions are sensitive to the user's estimated value (default `$50`).
-- **Approximate Static FX Rates:** Local prices are converted to USD via fixed approximate exchange rates; historical FX fluctuations are not modeled.
-- **Wide Prediction Bands (`~2.86x` benchmark / `~3.24x` live):** Nightly rental prices have high idiosyncratic variance (interior quality, view, exact street block) not captured by tabular specs or frozen embeddings.
-- **Statistical Outliers, Not Verified Deals:** Listings flagged `Below Fair Band` or `Above Fair Band` are residual tail outliers (including hostel dorms, data anomalies, and specialty rentals), not booking-validated bargains.
-- **Single Host-Grouped Split:** Uncertainty is quantified via paired bootstrap CIs on unseen `test` (`N = 878`) and untouched conformal `cal` (`N = 894`), rather than repeated outer K-fold CV.
+- The dataset is a small, single-snapshot sample (`4,512` clean rows) with no seasonality, calendar availability, or booking/occupancy outcomes.
+- Both `cal` and `test` splits are filtered using `train_fit`-derived 1%–99% per-market price bounds, whereas live `/predict` traffic can include untrimmed luxury or edge-case listings.
+- Local currencies are normalized with static approximate FX rates rather than historical daily exchange rates.
+- `cleaning_fee_usd` is host-set alongside nightly price, so live predictions for brand-new listings are sensitive to whatever fee the user estimates (default `$50`).
+- Prediction intervals remain wide (`~2.86x` benchmark, `~3.24x` live) because unmeasured property traits (interior finish, view, exact street block) drive a lot of nightly price variance.
+- Listings outside the 80% band are statistical residual outliers (including hostel dorms, specialty shoots, and data anomalies), not booking-verified bargains.
+- Evaluation uses a single host-grouped split with paired bootstrap CIs on `test` rather than repeated outer K-fold cross-validation.
