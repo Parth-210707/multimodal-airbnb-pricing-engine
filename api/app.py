@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -100,9 +101,9 @@ def predict(req: PredictRequest) -> Dict[str, Any]:
 @app.post("/evaluate-deal")
 def evaluate_deal(req: EvaluateDealRequest) -> Dict[str, Any]:
     q80 = float(LIVE_SCHEMA["mondrian_q_80"].get(req.market, LIVE_SCHEMA["global_q_80"]))
-    pred_log = float(__import__("numpy").log1p(req.predicted_fair_price_usd))
-    lo_80 = float(__import__("numpy").expm1(pred_log - q80))
-    hi_80 = float(__import__("numpy").expm1(pred_log + q80))
+    pred_log = float(np.log1p(req.predicted_fair_price_usd))
+    lo_80 = float(np.expm1(pred_log - q80))
+    hi_80 = float(np.expm1(pred_log + q80))
 
     if req.listed_price_usd < lo_80:
         band = "Below Fair Band (Potential Deal / Anomaly)"

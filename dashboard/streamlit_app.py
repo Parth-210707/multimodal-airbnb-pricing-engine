@@ -93,7 +93,7 @@ k3.metric("Mondrian 80% Coverage", f"{BENCH_COV80*100:.1f}%")
 k4.metric("Best Test MAE (USD)", f"${BENCH_MAE:.2f}")
 
 # --- Interactive Map ---
-st.subheader(f"Interactive Listing Map ? {selected_market}")
+st.subheader(f"Interactive Listing Map - {selected_market}")
 if len(sub) > 0:
     color_map = {
         "Below Fair Band (Potential Deal / Anomaly)": "#00C896",
@@ -134,7 +134,7 @@ if len(sub) > 0:
         else:
             st.info("No listing photo URL available.")
     with x2:
-        st.markdown(f"**{listing_names[chosen_idx]}** ? `{row.get('room_type', 'N/A')}` | `{row.get('bedrooms', 'N/A')}` bd")
+        st.markdown(f"**{listing_names[chosen_idx]}** | `{row.get('room_type', 'N/A')}` | `{row.get('bedrooms', 'N/A')}` bd")
         xm1, xm2, xm3 = st.columns(3)
         xm1.metric("Listed Price (USD)", f"${float(row['price_usd']):.2f}")
         xm2.metric("Predicted Fair Price", f"${float(row[pred_col]):.2f}")

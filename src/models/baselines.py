@@ -169,6 +169,20 @@ def train_baselines(config_path: str = "configs/config.yaml") -> dict[str, Any]:
     preds_cal = pd.DataFrame({"listing_id": df.loc[cal_mask, "listing_id"].values, "y_true_log": y_cal})
     preds_test = pd.DataFrame({"listing_id": df.loc[test_mask, "listing_id"].values, "y_true_log": y_test})
 
+    # 0. Naive Baseline (market x room_type median from train_fit)
+    tr_df = df.loc[fit_mask]
+    global_med = float(tr_df["price_usd"].median())
+    mkt_med = tr_df.groupby("market")["price_usd"].median().to_dict()
+    pair_med = tr_df.groupby(["market", "room_type"])["price_usd"].median().to_dict()
+
+    def _naive_log_preds(sub_df):
+        usd = np.array([float(pair_med.get((m, r), mkt_med.get(m, global_med))) for m, r in zip(sub_df["market"], sub_df["room_type"])])
+        return np.log1p(usd)
+
+    nv, nc, nt = _naive_log_preds(df.loc[val_mask]), _naive_log_preds(df.loc[cal_mask]), _naive_log_preds(df.loc[test_mask])
+    results["naive_market_room_median"] = {"val": compute_metrics(y_val, nv), "cal": compute_metrics(y_cal, nc), "test": compute_metrics(y_test, nt)}
+    preds_val["pred_naive_market_room_median"], preds_cal["pred_naive_market_room_median"], preds_test["pred_naive_market_room_median"] = nv, nc, nt
+
     # 1. Ridge Regression (Tabular Only)
     ridge = Ridge(alpha=float(cfg["baselines"]["ridge_alpha"]), random_state=seed)
     ridge.fit(X_tab_fit, y_fit)
@@ -202,7 +216,7 @@ def train_baselines(config_path: str = "configs/config.yaml") -> dict[str, Any]:
         return model
 
     # 2. Tabular-Only LightGBM (with cleaning_fee)
-    fit_lgbm(X_tab_fit, X_tab_val, X_tab_cal, X_tab_test, "lgbm_tabular")
+    tab_lgbm = fit_lgbm(X_tab_fit, X_tab_val, X_tab_cal, X_tab_test, "lgbm_tabular")
 
     # 2b. Ablation: Tabular-Only LightGBM WITHOUT cleaning_fee_usd
     pre_nocf = build_tabular_preprocessor(NUMERIC_COLS_BASE)
@@ -239,13 +253,17 @@ def train_baselines(config_path: str = "configs/config.yaml") -> dict[str, Any]:
     X_mm_test = np.hstack([X_tab_test, X_txt_test, X_img_test])
     mm_lgbm = fit_lgbm(X_mm_fit, X_mm_val, X_mm_cal, X_mm_test, "lgbm_multimodal")
 
-    # Grouped SHAP for Multimodal LightGBM on test split
-    explainer = shap.TreeExplainer(mm_lgbm)
-    shap_raw = explainer.shap_values(X_mm_test)
-    feature_groups = get_grouped_feature_map(pre, NUMERIC_COLS, n_txt=n_txt, n_img=n_img)
+    # Grouped SHAP for primary winning lgbm_tabular on test split (exact <1e-6 additivity)
+    explainer = shap.TreeExplainer(tab_lgbm)
+    shap_raw = explainer.shap_values(X_tab_test)
+    base_val = float(np.asarray(explainer.expected_value).ravel()[0])
+    max_shap_err = float(np.max(np.abs(shap_raw.sum(axis=1) + base_val - preds_test["pred_lgbm_tabular"].values)))
+    assert max_shap_err < 1e-6, f"SHAP additivity error too large: {max_shap_err}"
+    print(f"Verified lgbm_tabular SHAP additivity max error: {max_shap_err:.2e}")
+    feature_groups = get_grouped_feature_map(pre, NUMERIC_COLS, n_txt=0, n_img=0)
     shap_grouped = pd.DataFrame(shap_raw, columns=feature_groups).T.groupby(level=0).sum().T
     shap_grouped.insert(0, "listing_id", df.loc[test_mask, "listing_id"].values)
-    shap_grouped["base_value_log"] = float(np.asarray(explainer.expected_value).ravel()[0])
+    shap_grouped["base_value_log"] = base_val
     shap_grouped.to_parquet(out_dir / "test_shap_grouped.parquet", index=False)
 
     preds_val.to_parquet(out_dir / "baseline_preds_val.parquet", index=False)
