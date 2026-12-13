@@ -1,4 +1,4 @@
-﻿project:
+project:
   name: "multimodal-airbnb-pricing-engine"
   seed: 42
   data_dir: "data"
@@ -39,6 +39,7 @@ baselines:
     learning_rate: 0.03
     num_leaves: 31
     subsample: 0.8
+    subsample_freq: 1
     colsample_bytree: 0.8
     min_child_samples: 20
 

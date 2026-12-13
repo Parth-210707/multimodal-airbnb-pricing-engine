@@ -1,4 +1,4 @@
-﻿# Airbnb Pricing Benchmark & Mondrian Conformal Engine
+# Airbnb Pricing Benchmark & Mondrian Conformal Engine
 
 <p align="left">
   <a href="https://multimodal-airbnb-pricing-engine-cpyxg5jrfk2utlthh8wrte.streamlit.app/">

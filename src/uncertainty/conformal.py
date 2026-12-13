@@ -28,8 +28,9 @@ def compute_conformal_quantile(residuals: np.ndarray, alpha: float) -> float:
     n = len(residuals)
     if n == 0:
         raise ValueError("Calibration residuals cannot be empty.")
-    level = min(np.ceil((n + 1) * (1.0 - alpha)) / n, 1.0)
-    return float(np.quantile(residuals, level, method="higher"))
+    r = np.sort(np.asarray(residuals, dtype=float))
+    k = min(n, int(np.ceil((n + 1) * (1.0 - alpha))))
+    return float(r[k - 1])
 
 
 def compute_mondrian_quantiles(

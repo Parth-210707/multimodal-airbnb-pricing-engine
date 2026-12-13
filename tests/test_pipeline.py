@@ -1,11 +1,11 @@
-﻿import json
+import json
 from pathlib import Path
 
 import numpy as np
 from fastapi.testclient import TestClient
 
 from api.app import app
-from src.models.train_live_serving import finite_sample_quantile
+from src.uncertainty.conformal import compute_conformal_quantile
 
 client = TestClient(app)
 
@@ -16,13 +16,13 @@ def test_required_v2_artifacts_exist():
         Path("models/live_model_schema.json"),
         Path("models/conformal_summary.json"),
         Path("models/all_model_metrics.json"),
+        Path("models/test_listings_enriched.parquet"),
         Path("assets/model_ablation.png"),
         Path("assets/conformal_coverage.png"),
         Path("assets/conditional_coverage.png"),
     ]
     for path in required:
         assert path.exists(), f"Missing required artifact: {path}"
-    assert len(list(Path("models").glob("*.parquet"))) >= 1, "Missing test predictions parquet in models/"
 
 
 def test_live_schema_is_self_calibrated():
@@ -33,13 +33,10 @@ def test_live_schema_is_self_calibrated():
     assert "cleaning_fee_usd" in schema["numeric_features"]
 
 
-def test_finite_sample_conformal_quantile_math():
+def test_finite_sample_conformal_quantile_exact():
     residuals = np.arange(1, 101, dtype=float)
-    q80 = finite_sample_quantile(residuals, alpha=0.20)
-    q90 = finite_sample_quantile(residuals, alpha=0.10)
-    assert 80.0 <= q80 <= 82.0
-    assert 90.0 <= q90 <= 92.0
-    assert q90 >= q80
+    assert compute_conformal_quantile(residuals, alpha=0.20) == 81.0
+    assert compute_conformal_quantile(residuals, alpha=0.10) == 91.0
 
 
 def test_health_endpoint():
@@ -90,9 +87,14 @@ def test_predict_rejects_unknown_property_type():
     assert r.status_code == 422
 
 
-def test_listings_rejects_invalid_limit():
-    r = client.get("/listings?limit=-1")
-    assert r.status_code == 422
+def test_listings_happy_path_and_invalid_limit():
+    r_bad = client.get("/listings?limit=-1")
+    assert r_bad.status_code == 422
+    r_ok = client.get("/listings?market=New York&limit=5")
+    assert r_ok.status_code == 200
+    body = r_ok.json()
+    assert len(body["items"]) == 5
+    assert all(item["market"] == "New York" for item in body["items"])
 
 
 def test_predict_cleaning_fee_sensitivity():
@@ -112,10 +114,10 @@ def test_predict_cleaning_fee_sensitivity():
     assert r1.json()["predicted_price_usd"] != r2.json()["predicted_price_usd"]
 
 
-def test_evaluate_deal_endpoint():
-    r = client.post(
-        "/evaluate-deal",
-        json={"market": "New York", "listed_price_usd": 120.0, "predicted_fair_price_usd": 125.0},
-    )
-    assert r.status_code == 200
-    assert r.json()["price_band"] == "Within Fair Band"
+def test_evaluate_deal_all_three_bands():
+    r_within = client.post("/evaluate-deal", json={"market": "New York", "listed_price_usd": 120.0, "predicted_fair_price_usd": 125.0})
+    r_below = client.post("/evaluate-deal", json={"market": "New York", "listed_price_usd": 15.0, "predicted_fair_price_usd": 200.0})
+    r_above = client.post("/evaluate-deal", json={"market": "New York", "listed_price_usd": 900.0, "predicted_fair_price_usd": 125.0})
+    assert r_within.status_code == 200 and "Within" in r_within.json()["price_band"]
+    assert r_below.status_code == 200 and "Below" in r_below.json()["price_band"]
+    assert r_above.status_code == 200 and "Above" in r_above.json()["price_band"]

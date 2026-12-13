@@ -1,4 +1,4 @@
-﻿import json
+import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -8,11 +8,11 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-MODELS_DIR = Path("models")
+ROOT = Path(__file__).resolve().parent.parent
+MODELS_DIR = ROOT / "models"
 SCHEMA_PATH = MODELS_DIR / "live_model_schema.json"
 BOOSTER_PATH = MODELS_DIR / "live_lgbm_model.txt"
-PARQUET_FILES = sorted(MODELS_DIR.glob("*.parquet"))
-TEST_PREDS_PATH = PARQUET_FILES[0] if PARQUET_FILES else None
+TEST_PREDS_PATH = MODELS_DIR / "test_listings_enriched.parquet"
 
 with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
     LIVE_SCHEMA: Dict[str, Any] = json.load(f)

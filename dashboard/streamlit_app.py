@@ -1,4 +1,4 @@
-﻿import json
+import json
 from pathlib import Path
 
 import lightgbm as lgb
@@ -110,7 +110,7 @@ sub = sub[sub["bedrooms"].fillna(0) >= min_beds]
 # --- Main Header & JSON-Driven KPIs ---
 st.title("Airbnb Pricing Benchmark & Mondrian Conformal Engine")
 st.caption(
-    "Zero-Leakage Host-Grouped Benchmark (USD) | Tabular LightGBM Selected via Paired Bootstrap CI | "
+    "Zero-Leakage Host-Grouped Benchmark (USD) | Tabular LightGBM Selected (Multimodal Gains Non-Significant) | "
     "Per-Market Mondrian Split Conformal Intervals"
 )
 
@@ -238,6 +238,7 @@ with st.expander("Live USD Price & Mondrian Band Estimator (Self-Calibrated Serv
     m2.metric("80% Mondrian Band (USD)", f"${res['interval_80_usd'][0]:.2f} - ${res['interval_80_usd'][1]:.2f}")
     m3.metric("90% Mondrian Band (USD)", f"${res['interval_90_usd'][0]:.2f} - ${res['interval_90_usd'][1]:.2f}")
     lm = LIVE_SCHEMA["live_test_metrics"]
+    st.info("Note: Trained on a historical (~2019) Airbnb snapshot with static FX rates; treat estimates as historical benchmarks, not current 2026 market prices.")
     st.caption(
         f"Serving model ({lm['n_features']} features) | Unseen Test Log-RMSE: {lm['log_rmse']} | "
         f"MAE: ${lm['mae_usd']} | Self-calibrated Mondrian 80% coverage: {lm['mondrian_cov_80']*100:.1f}%"

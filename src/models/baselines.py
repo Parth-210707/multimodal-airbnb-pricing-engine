@@ -158,6 +158,7 @@ def export_live_tabular_model(
         learning_rate=float(lgb_cfg["learning_rate"]),
         num_leaves=int(lgb_cfg["num_leaves"]),
         subsample=float(lgb_cfg["subsample"]),
+            subsample_freq=int(lgb_cfg.get("subsample_freq", 1)),
         colsample_bytree=float(lgb_cfg["colsample_bytree"]),
         min_child_samples=int(lgb_cfg["min_child_samples"]),
         random_state=seed,
@@ -210,7 +211,7 @@ def train_baselines(config_path: str = "configs/config.yaml") -> dict[str, Any]:
     y_test = df.loc[test_mask, "log_price_usd"].to_numpy()
 
     # Export pickle-free live /predict model (fit strictly on train_fit / train_val)
-    export_live_tabular_model(df.loc[fit_mask], df.loc[val_mask], y_fit, y_val, lgb_cfg, seed, out_dir)
+    # Live serving booster & self-calibrated conformal quantiles are exported by src.models.train_live_serving
 
     # Fit preprocessor & SVD strictly on train_fit
     pre = build_tabular_preprocessor(NUMERIC_COLS)
@@ -249,6 +250,7 @@ def train_baselines(config_path: str = "configs/config.yaml") -> dict[str, Any]:
             learning_rate=float(lgb_cfg["learning_rate"]),
             num_leaves=int(lgb_cfg["num_leaves"]),
             subsample=float(lgb_cfg["subsample"]),
+            subsample_freq=int(lgb_cfg.get("subsample_freq", 1)),
             colsample_bytree=float(lgb_cfg["colsample_bytree"]),
             min_child_samples=int(lgb_cfg["min_child_samples"]),
             random_state=seed,
