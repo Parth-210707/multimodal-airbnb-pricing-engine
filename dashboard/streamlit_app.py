@@ -204,7 +204,7 @@ if len(sub) > 0:
                     )
                     fig_shap.update_layout(margin={"r": 10, "t": 10, "l": 10, "b": 10}, showlegend=False)
                     st.plotly_chart(fig_shap)
-                    st.caption("Top 10 grouped SHAP drivers (lgbm_multimodal diagnostic model, log-price scale).")
+                    st.caption("Top 10 grouped SHAP drivers (lgbm_tabular primary model, log-price scale).")
 
 # --- Collapsible Live Price Estimator ---
 with st.expander("Live USD Price & Mondrian Band Estimator (Self-Calibrated Serving Model)", expanded=False):

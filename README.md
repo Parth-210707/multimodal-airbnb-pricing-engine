@@ -46,6 +46,7 @@ To separate ensembling gains from modality gains, I included a tabular-only PyTo
 | `pytorch_tabular_mlp` | 0.5136 | 70.46 | 38.71 | 0.5435 | 0.3960 | 45.24 |
 | `pytorch_multimodal_net` | 0.5233 | 70.20 | 40.06 | 0.5262 | 0.4004 | 48.93 |
 | `ridge_tabular` | 0.5385 | 158.63 | 42.75 | 0.4982 | -2.0620 | 54.59 |
+| `naive_market_room_median` | 0.5884 | 81.70 | 42.87 | 0.4009 | 0.1878 | 46.25 |
 
 Paired 95% bootstrap CIs (`1,000` resamples, Log-RMSE improvement):
 - `multimodal_hybrid` vs `lgbm_tabular`: `-0.0085`, 95% CI `[-0.0213, +0.0041]` (not significant)
@@ -134,7 +135,7 @@ pytest -q
 - The dataset is a small, historical static single-snapshot sample (`4,512` clean rows) with no seasonality, calendar availability, or booking/occupancy outcomes; live estimator outputs reflect historical benchmark pricing, not current market rates.
 - Both `cal` and `test` splits are filtered using `train_fit`-derived 1%-99% per-market price bounds, whereas live `/predict` traffic can include untrimmed luxury or edge-case listings.
 - Local currencies are normalized with static approximate FX rates rather than historical daily exchange rates.
-- `cleaning_fee_usd` is host-set alongside nightly price, so live predictions for brand-new listings are sensitive to whatever fee the user estimates (default `$50`).
+- Missing `cleaning_fee_usd` values are filled as `0` during data preparation (~36% of test rows have `$0`), so the cleaning-fee ablation conflates true `$0` fees with unreported fees; additionally, `cleaning_fee_usd` is host-set alongside nightly price, so live predictions for brand-new listings are sensitive to whatever fee the user estimates (default `$50`).
 - Conformal bands are constant-width in log-space within each market (`~2.84x` benchmark, `~3.26x` live) and reflect unmeasured listing-level variance (interior quality, view, exact street block).
 - Listings outside the 80% band are statistical residual outliers (including hostel dorms, specialty shoots, and data anomalies), not booking-verified bargains.
 - Evaluation uses a single host-grouped split (`seed=42`) with paired bootstrap CIs on `test` rather than repeated outer K-fold cross-validation.

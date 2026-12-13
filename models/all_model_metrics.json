@@ -229,6 +229,16 @@
         "r2_price": 0.4951,
         "mape_pct": 40.91
       }
+    },
+    "naive_market_room_median": {
+      "test": {
+        "log_rmse": 0.5884,
+        "rmse_usd": 81.7,
+        "mae_usd": 42.87,
+        "r2_log": 0.4009,
+        "r2_price": 0.1878,
+        "mape_pct": 46.25
+      }
     }
   },
   "bootstrap_significance": {
