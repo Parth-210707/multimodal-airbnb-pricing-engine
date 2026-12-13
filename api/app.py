@@ -1,30 +1,24 @@
-import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import lightgbm as lgb
-import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from src.models.serving import load_serving_artifacts, predict_live_price
+
 ROOT = Path(__file__).resolve().parent.parent
 MODELS_DIR = ROOT / "models"
-SCHEMA_PATH = MODELS_DIR / "live_model_schema.json"
-BOOSTER_PATH = MODELS_DIR / "live_lgbm_model.txt"
 TEST_PREDS_PATH = MODELS_DIR / "test_listings_enriched.parquet"
 
-with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
-    LIVE_SCHEMA: Dict[str, Any] = json.load(f)
-
-LIVE_BOOSTER = lgb.Booster(model_file=str(BOOSTER_PATH))
+LIVE_SCHEMA, LIVE_BOOSTER = load_serving_artifacts(MODELS_DIR)
 ALLOWED_MARKETS: List[str] = LIVE_SCHEMA["allowed_markets"]
 ALLOWED_ROOM_TYPES: List[str] = LIVE_SCHEMA.get("allowed_room_types", [])
 ALLOWED_PROPERTY_TYPES: List[str] = LIVE_SCHEMA.get("allowed_property_types", [])
 
 app = FastAPI(
     title="Airbnb Pricing Benchmark & Mondrian Conformal API",
-    version="2.2.0",
+    version="2.3.0",
     description="Live USD price prediction with self-calibrated Mondrian conformal intervals and strict schema validation.",
 )
 
@@ -79,42 +73,6 @@ class EvaluateDealRequest(BaseModel):
         return v
 
 
-def predict_live_price(payload: Dict[str, Any]) -> Dict[str, Any]:
-    num_cols = LIVE_SCHEMA["numeric_features"]
-    cat_cols = LIVE_SCHEMA["categorical_features"]
-    medians = LIVE_SCHEMA["medians"]
-    categories = LIVE_SCHEMA["categories"]
-    feature_names = LIVE_SCHEMA["feature_names"]
-
-    row: Dict[str, float] = {}
-    for c in num_cols:
-        val = payload.get(c, medians[c])
-        row[c] = float(medians[c] if val is None else val)
-
-    for c in cat_cols:
-        val = str(payload.get(c, "Other"))
-        for cat in categories[c]:
-            row[f"{c}__{cat}"] = 1.0 if val == cat else 0.0
-
-    X = pd.DataFrame([[row[col] for col in feature_names]], columns=feature_names)
-    pred_log = float(LIVE_BOOSTER.predict(X)[0])
-    pred_usd = float(np.expm1(pred_log))
-
-    market = str(payload["market"])
-    q80 = float(LIVE_SCHEMA["mondrian_q_80"].get(market, LIVE_SCHEMA["global_q_80"]))
-    q90 = float(LIVE_SCHEMA["mondrian_q_90"].get(market, LIVE_SCHEMA["global_q_90"]))
-
-    return {
-        "market": market,
-        "predicted_price_usd": round(pred_usd, 2),
-        "interval_80_usd": [round(float(np.expm1(pred_log - q80)), 2), round(float(np.expm1(pred_log + q80)), 2)],
-        "interval_90_usd": [round(float(np.expm1(pred_log - q90)), 2), round(float(np.expm1(pred_log + q90)), 2)],
-        "mondrian_q_80_log": round(q80, 4),
-        "calibration_source": LIVE_SCHEMA["conformal_calibration_source"],
-        "model_type": LIVE_SCHEMA["model_type"],
-    }
-
-
 @app.get("/health")
 def health() -> Dict[str, Any]:
     return {
@@ -136,15 +94,15 @@ def markets() -> Dict[str, Any]:
 
 @app.post("/predict")
 def predict(req: PredictRequest) -> Dict[str, Any]:
-    return predict_live_price(req.model_dump())
+    return predict_live_price(req.model_dump(), LIVE_SCHEMA, LIVE_BOOSTER)
 
 
 @app.post("/evaluate-deal")
 def evaluate_deal(req: EvaluateDealRequest) -> Dict[str, Any]:
     q80 = float(LIVE_SCHEMA["mondrian_q_80"].get(req.market, LIVE_SCHEMA["global_q_80"]))
-    pred_log = float(np.log1p(req.predicted_fair_price_usd))
-    lo_80 = float(np.expm1(pred_log - q80))
-    hi_80 = float(np.expm1(pred_log + q80))
+    pred_log = float(__import__("numpy").log1p(req.predicted_fair_price_usd))
+    lo_80 = float(__import__("numpy").expm1(pred_log - q80))
+    hi_80 = float(__import__("numpy").expm1(pred_log + q80))
 
     if req.listed_price_usd < lo_80:
         band = "Below Fair Band (Potential Deal / Anomaly)"
@@ -164,7 +122,7 @@ def evaluate_deal(req: EvaluateDealRequest) -> Dict[str, Any]:
 
 @app.get("/listings")
 def listings(market: Optional[str] = None, limit: int = Query(default=25, ge=1, le=100)) -> Dict[str, Any]:
-    if TEST_PREDS_PATH is None or not TEST_PREDS_PATH.exists():
+    if not TEST_PREDS_PATH.exists():
         raise HTTPException(status_code=404, detail="Precomputed test predictions not found.")
     df = pd.read_parquet(TEST_PREDS_PATH)
     if market:

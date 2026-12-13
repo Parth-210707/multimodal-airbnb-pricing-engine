@@ -1,7 +1,11 @@
 import json
 from pathlib import Path
 
-import lightgbm as lgb
+import sys
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from src.models.serving import load_serving_artifacts, predict_live_price
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -9,17 +13,13 @@ import streamlit as st
 
 st.set_page_config(page_title="Airbnb Pricing & Mondrian Conformal Engine", layout="wide")
 
-ROOT = Path(__file__).resolve().parent.parent
 MODELS_DIR = ROOT / "models"
 ASSETS_DIR = ROOT / "assets"
 
 
 @st.cache_resource
 def load_live_model():
-    with open(MODELS_DIR / "live_model_schema.json", "r", encoding="utf-8") as f:
-        schema = json.load(f)
-    booster = lgb.Booster(model_file=str(MODELS_DIR / "live_lgbm_model.txt"))
-    return schema, booster
+    return load_serving_artifacts(MODELS_DIR)
 
 
 @st.cache_data
@@ -232,13 +232,13 @@ with st.expander("Live USD Price & Mondrian Band Estimator (Self-Calibrated Serv
         "bathrooms": bathrooms,
         "cleaning_fee_usd": cleaning_fee_usd,
         "review_score": review_score,
-    })
+    }, LIVE_SCHEMA, LIVE_BOOSTER)
     m1, m2, m3 = st.columns(3)
     m1.metric("Predicted Nightly Price (USD)", f"${res['predicted_price_usd']:.2f}")
     m2.metric("80% Mondrian Band (USD)", f"${res['interval_80_usd'][0]:.2f} - ${res['interval_80_usd'][1]:.2f}")
     m3.metric("90% Mondrian Band (USD)", f"${res['interval_90_usd'][0]:.2f} - ${res['interval_90_usd'][1]:.2f}")
     lm = LIVE_SCHEMA["live_test_metrics"]
-    st.info("Note: Trained on a historical (~2019) Airbnb snapshot with static FX rates; treat estimates as historical benchmarks, not current 2026 market prices.")
+    st.info("Note: Trained on a historical static Airbnb snapshot (`MongoDB/airbnb_embeddings`) with fixed approximate FX rates; treat estimates as historical benchmarks rather than live 2026 market prices.")
     st.caption(
         f"Serving model ({lm['n_features']} features) | Unseen Test Log-RMSE: {lm['log_rmse']} | "
         f"MAE: ${lm['mae_usd']} | Self-calibrated Mondrian 80% coverage: {lm['mondrian_cov_80']*100:.1f}%"

@@ -121,3 +121,14 @@ def test_evaluate_deal_all_three_bands():
     assert r_within.status_code == 200 and "Within" in r_within.json()["price_band"]
     assert r_below.status_code == 200 and "Below" in r_below.json()["price_band"]
     assert r_above.status_code == 200 and "Above" in r_above.json()["price_band"]
+
+
+def test_host_grouped_split_has_zero_overlap():
+    from sklearn.model_selection import GroupShuffleSplit
+    import pandas as pd
+
+    hosts = np.repeat(np.arange(100), 3)
+    df = pd.DataFrame({"host_id": hosts, "price_usd": np.linspace(50, 300, len(hosts))})
+    gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+    tr_idx, te_idx = next(gss.split(df, groups=df["host_id"]))
+    assert set(df.iloc[tr_idx]["host_id"]).isdisjoint(set(df.iloc[te_idx]["host_id"]))

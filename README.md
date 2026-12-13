@@ -17,7 +17,7 @@
 
 I built this project to test a straightforward question on the [`MongoDB/airbnb_embeddings`](https://huggingface.co/datasets/MongoDB/airbnb_embeddings) dataset (`5,555` raw listings across `12` global markets): **do frozen CLIP image embeddings (`512`-dim) and OpenAI text embeddings (`1536`-dim) actually improve Airbnb nightly price predictions over tabular features once data leakage and currency mismatches are fixed?**
 
-**Short answer: no.** After grouping splits strictly by host, normalizing local currencies to USD, and checking paired 95% bootstrap confidence intervals on the unseen test split (`N = 878`), tabular LightGBM (`0.4673` Log-RMSE, `$34.50` MAE) matched or beat every multimodal variant (`multimodal_hybrid` vs `lgbm_tabular` delta `-0.0085`, 95% CI `[-0.0213, +0.0041]`). Because frozen embeddings do not add statistically significant signal at this dataset size (`2,326` training rows), `lgbm_tabular` is the selected benchmark model, paired with per-market Mondrian conformal prediction intervals and a standalone live FastAPI/Streamlit serving stack.
+**Short answer: no.** After grouping splits strictly by host, normalizing local currencies to USD, and checking paired 95% bootstrap confidence intervals on the unseen test split (`N = 878`), tabular LightGBM (`0.4673` Log-RMSE, `$34.50` MAE) matched or beat every multimodal variant (`multimodal_hybrid` vs `lgbm_tabular` delta `-0.0085`, 95% CI `[-0.0213, +0.0041]`). Notably, `multimodal_hybrid` edged out `lgbm_tabular` on the `cal` split (`0.4649` vs `0.4712`) before flipping on unseen `test` (`0.4758` vs `0.4673`), reinforcing that the difference is sampling noise at this dataset size (`2,326` training rows). Because of this negative multimodal finding, `lgbm_tabular` is selected for the conformal benchmark, paired with a standalone live FastAPI/Streamlit serving stack.
 
 ## Data Setup & Zero-Leakage Split
 
@@ -60,7 +60,7 @@ Two quick notes from the table: dropping `cleaning_fee_usd` bumps Log-RMSE by `+
 
 ## Global vs. Mondrian Conformal Prediction
 
-A single global conformal quantile under-covered high-variance markets badly: Rio De Janeiro sat at `61.3%` and Istanbul at `67.0%` on an 80% target. Calibrating per-market **Mondrian quantiles** via the exact finite-sample k-th order statistic (`r[ceil((n+1)(1-alpha)) - 1]`) on the untouched `cal` split (`models/conformal_summary.json`, falling back to the global quantile when a market has `< 25` calibration rows) lifted both worst-covered markets sharply (`Rio 61.3% -> 81.1%`, `Istanbul 67.0% -> 86.8%`), with mixed shifts elsewhere given roughly +/-4 pp finite-sample noise at `N ? 80-128` per market.
+A single global conformal quantile under-covered high-variance markets badly: Rio De Janeiro sat at `61.3%` and Istanbul at `67.0%` on an 80% target. Calibrating per-market **Mondrian quantiles** via the exact finite-sample k-th order statistic (`r[ceil((n+1)(1-alpha)) - 1]`) on the untouched `cal` split (`models/conformal_summary.json`, falling back to the global quantile when a market has `< 25` calibration rows) lifted both worst-covered markets sharply (`Rio 61.3% -> 81.1%`, `Istanbul 67.0% -> 86.8%`), with mixed shifts elsewhere given roughly +/-4 pp finite-sample noise at `N ~ 80-128` per market.
 
 | Method | Target | Empirical Test Coverage | Median Width (USD) | Median Upper / Lower Ratio |
 | :--- | :---: | :---: | :---: | :---: |
@@ -131,7 +131,7 @@ pytest -q
 
 ## Limitations
 
-- The dataset is a small, historical (~2019) single-snapshot sample (`4,512` clean rows) with no seasonality, calendar availability, or booking/occupancy outcomes; live estimator outputs reflect historical benchmark pricing, not current market rates.
+- The dataset is a small, historical static single-snapshot sample (`4,512` clean rows) with no seasonality, calendar availability, or booking/occupancy outcomes; live estimator outputs reflect historical benchmark pricing, not current market rates.
 - Both `cal` and `test` splits are filtered using `train_fit`-derived 1%-99% per-market price bounds, whereas live `/predict` traffic can include untrimmed luxury or edge-case listings.
 - Local currencies are normalized with static approximate FX rates rather than historical daily exchange rates.
 - `cleaning_fee_usd` is host-set alongside nightly price, so live predictions for brand-new listings are sensitive to whatever fee the user estimates (default `$50`).
